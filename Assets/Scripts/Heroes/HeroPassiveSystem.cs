@@ -27,7 +27,7 @@ public class HeroPassiveSystem
     /// are skipped, so a plain CardSO hero keeps behaving exactly as before.
     /// </summary>
     /// <param name="ownPassives">Plays in place of the HeroSO's own list when given (a Forged in Battle
-    /// enemy whose passive was forged by a blessing).</param>
+    /// enemy whose passive was forged by a bonus).</param>
     public void Register(MinionController hero, IReadOnlyList<HeroPassiveSO> extraPassives = null,
         IReadOnlyList<HeroPassiveSO> ownPassives = null)
     {

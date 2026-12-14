@@ -17,6 +17,7 @@ public class MatchStats
     public int upgradedCardsPlayed;
     public int friendlyMinionsDied;
     public int enemyMinionsKilled;
+    public int enemyManaKilled;  // summed mana cost of the enemy minions killed: what a Forged in Battle win pays coins for
     public int manaSpent;
     public int manaGranted;
     public int overkillDamage;   // wasted damage past 0 HP on enemy minions

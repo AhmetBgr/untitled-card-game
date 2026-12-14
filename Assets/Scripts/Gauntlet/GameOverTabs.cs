@@ -12,7 +12,9 @@ using UnityEngine;
 ///   * Statistics -- the run's stats, opening on the battle just fought;
 ///   * Hero Info -- the run's hero, its deck and the lasting milestone rewards it has claimed
 ///     (<see cref="GameOverHeroInfo"/>);
-///   * Battles -- the run's encounters, any of them picked off the battle track (<see cref="GameOverNextMatch"/>).
+///   * Battles -- the run's encounters, any of them picked off the battle track (<see cref="GameOverNextMatch"/>);
+///   * Shop -- bonuses and cards bought with the run's coins (<see cref="GauntletShopPanel"/>). Always
+///     in the bar; until the shop opens (<see cref="GauntletRun.ShopUnlocked"/>) it only says when it will.
 ///
 /// The panel opens on <see cref="openOn"/>, with the bar itself dropping in from above the screen as the
 /// outcome title rises and fades (<see cref="PlayEntrance"/>, played by <see cref="GameOverPanelIntro"/>).
@@ -49,6 +51,7 @@ public class GameOverTabs : MonoBehaviour
         Statistics,
         HeroInfo,
         Battles,
+        Shop,
     }
 
     /// <summary>One tab: its button, and the panel it opens.</summary>
@@ -87,7 +90,7 @@ public class GameOverTabs : MonoBehaviour
         public RectTransform[] rightSide;
 
         [Tooltip("With Split Sides on, the pieces that drop off the bottom edge and rise back in: the " +
-                 "Hero Info tab's blessings, under the hero and the deck that part to the sides.")]
+                 "Hero Info tab's bonuses, under the hero and the deck that part to the sides.")]
         public RectTransform[] bottomSide;
 
         [Tooltip("Faded out as the tab leaves and back in as it comes, outside the slide: the outcome " +
@@ -135,6 +138,9 @@ public class GameOverTabs : MonoBehaviour
 
     [Tooltip("The Hero Info panel, refreshed as its tab opens. Optional.")]
     [SerializeField] private GameOverHeroInfo heroInfo;
+
+    [Tooltip("The Shop panel, refreshed as its tab opens. Optional.")]
+    [SerializeField] private GauntletShopPanel shop;
 
     [Header("Slide")]
     [SerializeField] private float exitDuration = 0.5f;
@@ -823,6 +829,7 @@ public class GameOverTabs : MonoBehaviour
             if (tab?.button == null) continue;
 
             bool usable = (_lockedTo == null || _lockedTo == tab.kind) && !_locked.Contains(tab.kind);
+
             tab.button.SetActive(Current == tab.kind);
             tab.button.Button.interactable = _interactable && usable && !IsEmpty(tab);
         }
@@ -840,6 +847,12 @@ public class GameOverTabs : MonoBehaviour
         if (kind == TabKind.HeroInfo)
         {
             if (heroInfo != null) heroInfo.Refresh();
+            return;
+        }
+
+        if (kind == TabKind.Shop)
+        {
+            if (shop != null) shop.Refresh();
             return;
         }
 

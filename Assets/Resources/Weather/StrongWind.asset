@@ -15,10 +15,12 @@ MonoBehaviour:
   weatherName: Strong Wind
   description: Every 3 turns, every minion is blown one tile in the wind's direction.
     The wind turns around after each gust.
-  icon: {fileID: 0}
+  icon: {fileID: 21300000, guid: 2b1b60080a9ad3f46aa36f0b974081e9, type: 3}
   tileSprite: {fileID: 0}
   tileTint: {r: 1, g: 1, b: 1, a: 1}
   visualPrefab: {fileID: 7872932567074817727, guid: ad8cf51fc913f75468f2d209524510ed,
     type: 3}
+  ambience: {fileID: 0}
+  ambienceFade: 3
   inRandomPool: 1
   turnsBetweenGusts: 3

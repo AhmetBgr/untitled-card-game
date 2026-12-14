@@ -7,9 +7,8 @@ using System.Collections.Generic;
 /// to the run and read back by <see cref="GauntletRun.TryResume"/>.
 ///
 /// Assets are stored under the keys the rest of the save already uses: cards by
-/// <see cref="CardSO.cardName"/>, heroes and passives by asset name, and enums by name -- never by
-/// ordinal, so reordering <see cref="GauntletBlessing"/> or <see cref="MilestoneReward"/> cannot
-/// silently turn one reward into another.
+/// <see cref="CardSO.cardName"/>, heroes, passives and bonuses (<see cref="BonusSO"/>) by asset name, and
+/// enums by name -- never by ordinal, so reordering one cannot silently turn a value into another.
 ///
 /// JsonUtility reads a list that was null as an empty one, so every "rolled yet?" list keeps a has-flag
 /// beside it: an empty list of options and options never rolled are not the same thing.
@@ -18,7 +17,7 @@ using System.Collections.Generic;
 public class GauntletSaveData
 {
     /// <summary>Bump when the shape changes in a way old saves cannot be read into; they are discarded.</summary>
-    public const int CurrentVersion = 1;
+    public const int CurrentVersion = 2;
 
     public const string LocationDraft = "Draft";
     public const string LocationBattle = "Battle";
@@ -76,6 +75,19 @@ public class GauntletSaveData
     public bool hasSnapshot;
     public HeroSnapshotSave snapshot = new HeroSnapshotSave();
 
+    // ---------------------------------------------------------------- Coins and shop
+    /// <summary>Coins banked. Older saves read 0.</summary>
+    public int coins;
+
+    /// <summary>Coins the battle just won still owes, collected on the rewards panel.</summary>
+    public int coinsOwed;
+
+    /// <summary>The shop's stock for this visit; empty while the shop is locked.</summary>
+    public List<ShopItemSave> shopItems = new List<ShopItemSave>();
+
+    /// <summary>Bonuses bought in the shop, in the order they were bought, by asset name.</summary>
+    public List<string> shopBonuses = new List<string>();
+
     // ---------------------------------------------------------------- Enemies
     /// <summary>One per encounter, all rolled when the hero is picked.</summary>
     public List<EnemySave> enemies = new List<EnemySave>();
@@ -97,7 +109,9 @@ public class GauntletSaveData
 public class MilestoneSave
 {
     public int xp;
-    public string reward;
+
+    /// <summary>The milestone's bonus by asset name; empty for a milestone with nothing on it.</summary>
+    public string bonus;
     public bool claimed;
     public List<string> cardOptions = new List<string>();
     public bool hasCardOptions;
@@ -128,7 +142,8 @@ public class EnemySave
 {
     public string hero;
     public List<string> deck = new List<string>();
-    public List<string> blessings = new List<string>();
+    /// <summary>The bonuses the enemy was rolled, by asset name.</summary>
+    public List<string> bonuses = new List<string>();
     public List<string> ownPassives = new List<string>();
     public List<string> extraPassives = new List<string>();
     public string startingMinion;
@@ -151,6 +166,9 @@ public class ResultsSave
     /// <summary>Cards the win owed when it was won; the card row is listed when above zero.</summary>
     public int battleCardsAtWin;
 
+    /// <summary>Coins the win paid when it was won; the coin row is listed when above zero.</summary>
+    public int coinsAtWin;
+
     public MatchStats stats;
 
     /// <summary>Rows already taken, with what they read once taken.</summary>
@@ -160,9 +178,25 @@ public class ResultsSave
 [Serializable]
 public class TakenRowSave
 {
-    /// <summary>Index into the milestones, or -1 for the won battle's card row.</summary>
+    /// <summary>Index into the milestones, -1 for the won battle's card row, or -2 for its coin row.</summary>
     public int milestone;
     public string label;
+}
+
+/// <summary>One item on the shop's shelf.</summary>
+[Serializable]
+public class ShopItemSave
+{
+    /// <summary><see cref="ShopItemKind"/> by name.</summary>
+    public string kind;
+    /// <summary>A bonus's asset name; empty for a card.</summary>
+    public string bonus;
+    /// <summary>A card's key; empty for a bonus.</summary>
+    public string card;
+    public int price;
+    /// <summary>The price off sale; above <see cref="price"/> only for an item on sale. 0 in older saves.</summary>
+    public int fullPrice;
+    public bool sold;
 }
 
 /// <summary>One fought battle, kept for the run's stats.</summary>
@@ -171,9 +205,10 @@ public class BattleRecord
 {
     public int encounterIndex;
     public string enemyHero;
-    public List<string> enemyBlessings = new List<string>();
+    public List<string> enemyBonuses = new List<string>();
     public bool won;
     public int xpGained;
+    public int coinsGained;
 
     /// <summary>Times this battle was walked out of mid-fight and restarted before it was decided.</summary>
     public int restarts;

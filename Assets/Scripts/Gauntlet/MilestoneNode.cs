@@ -55,8 +55,8 @@ public class MilestoneNode : MonoBehaviour
     }
 
     /// <summary>
-    /// The reward's icon and the tint that goes with it, from <see cref="MilestoneRewardCatalogSO"/>. A
-    /// null <paramref name="icon"/> is a reward the catalog has no icon for: the node keeps the sprite and
+    /// The milestone's bonus's icon and the tint that goes with it, from its <see cref="BonusSO"/>. A
+    /// null <paramref name="icon"/> is a bonus with no icon (or no bonus): the node keeps the sprite and
     /// colour it was authored with, so the node still reads as a reward rather than going blank.
     /// </summary>
     public void SetRewardIcon(Sprite icon, Color tint)

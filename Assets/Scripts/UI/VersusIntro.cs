@@ -4,13 +4,14 @@ using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// The match-up every match opens on (Assets/Prefabs/UI/VersusPanel): the two heroes as they will start
-/// the fight, each with its blessings -- the enemy's rolled ones above it, the player's lasting milestone
+/// the fight, each with its bonuses -- the enemy's rolled ones above it, the player's lasting milestone
 /// rewards under it -- split by the versus separator, over the freshly loaded board.
 ///
-/// It comes in with a cascade: each hero slides on from its own edge of the screen with its blessing rows
+/// It comes in with a cascade: each hero slides on from its own edge of the screen with its bonus rows
 /// following one by one, while the separator scales up through a slight turn. A click anywhere sends it
 /// away: everything fades except the hero portraits and the filled passive chips, which fly onto the
 /// board's own hero and passive indicators. Those are kept invisible until their copy lands and take
@@ -39,12 +40,15 @@ public class VersusIntro : MonoBehaviour
     [SerializeField] private RectTransform separator;
 
     [Tooltip("The player's lasting milestone rewards, top-anchored under its hero.")]
-    [SerializeField] private RectTransform playerBlessings;
+    [FormerlySerializedAs("playerBlessings")]
+    [SerializeField] private RectTransform playerBonuses;
 
-    [Tooltip("The enemy's blessings, bottom-anchored above its hero.")]
-    [SerializeField] private RectTransform opponentBlessings;
+    [Tooltip("The enemy's bonuses, bottom-anchored above its hero.")]
+    [FormerlySerializedAs("opponentBlessings")]
+    [SerializeField] private RectTransform opponentBonuses;
 
-    [SerializeField] private BlessingRow blessingRowPrefab;
+    [FormerlySerializedAs("blessingRowPrefab")]
+    [SerializeField] private BonusRow bonusRowPrefab;
 
     [Tooltip("The Proceed button that starts the match: the same crossed-swords button the run's draft " +
              "ends on (ProceedPromptButton). This is what is faded up and pulsed once the match-up has " +
@@ -60,16 +64,16 @@ public class VersusIntro : MonoBehaviour
 
     [SerializeField] private bool skipInTutorial = true;
 
-    [Header("Blessing rows")]
-    [Tooltip("Where each player row's top-left corner sits, relative to the PlayerBlessings rect, in canvas " +
+    [Header("Bonus rows")]
+    [Tooltip("Where each player row's top-left corner sits, relative to the PlayerBonuses rect, in canvas " +
              "units: the row nearest the hero first, going away from it. Rows past the list keep its last step.")]
     [SerializeField] private Vector2[] playerRowOffsets =
     {
         new Vector2(0f, 0f), new Vector2(29.30f, -60.94f), new Vector2(53.91f, -120.70f),
     };
 
-    [Tooltip("The same for the enemy's rows, relative to EnemyBlessings: the row nearest the hero (the bottom " +
-             "one) first, going up. Anchored at the bottom, so the last blessing always sits just above the hero.")]
+    [Tooltip("The same for the enemy's rows, relative to EnemyBonuses: the row nearest the hero (the bottom " +
+             "one) first, going up. Anchored at the bottom, so the last bonus always sits just above the hero.")]
     [SerializeField] private Vector2[] opponentRowOffsets =
     {
         new Vector2(0f, 0f), new Vector2(-29.30f, 58.59f), new Vector2(-56.25f, 119.53f),
@@ -97,7 +101,7 @@ public class VersusIntro : MonoBehaviour
     [SerializeField] private float opponentSlideDelay = 0f;
     [SerializeField] private float heroSlideDuration = 0.45f;
     [SerializeField] private Ease heroSlideEase = Ease.OutCubic;
-    [Tooltip("Gap between a hero starting and its first blessing row starting.")]
+    [Tooltip("Gap between a hero starting and its first bonus row starting.")]
     [SerializeField] private float rowsDelay = 0.08f;
     [Tooltip("Gap between one row starting and the next: the cascade.")]
     [SerializeField] private float rowStagger = 0.08f;
@@ -178,7 +182,7 @@ public class VersusIntro : MonoBehaviour
 
         public GauntletHeroPanelView view;
         public int passiveCount;
-        public readonly List<BlessingRow> rows = new List<BlessingRow>();
+        public readonly List<BonusRow> rows = new List<BonusRow>();
         public int rowCount;
 
         public readonly List<Renderer> hiddenRenderers = new List<Renderer>();
@@ -238,8 +242,8 @@ public class VersusIntro : MonoBehaviour
         _playing = true;
         HideHud();
 
-        _player = Prepare(player, playerPanel, playerBlessings, fromLeft: true);
-        _opponent = Prepare(opponent, opponentPanel, opponentBlessings, fromLeft: false);
+        _player = Prepare(player, playerPanel, playerBonuses, fromLeft: true);
+        _opponent = Prepare(opponent, opponentPanel, opponentBonuses, fromLeft: false);
 
         FillPlayerRows(_player);
         FillOpponentRows(_opponent);
@@ -360,15 +364,15 @@ public class VersusIntro : MonoBehaviour
 
     /// <summary>
     /// The run's claimed milestone rewards that still shape the fight, one row each, stacked
-    /// (<see cref="GauntletPlayerBlessings"/>).
+    /// (<see cref="GauntletPlayerBonuses"/>).
     /// </summary>
     private void FillPlayerRows(Side side) =>
-        side.rowCount = GauntletPlayerBlessings.Fill(side.list, blessingRowPrefab, side.rows);
+        side.rowCount = GauntletPlayerBonuses.Fill(side.list, bonusRowPrefab, side.rows);
 
     private void FillOpponentRows(Side side)
     {
-        side.rowCount = BlessingRow.Fill(side.list, blessingRowPrefab, side.rows,
-            GauntletRun.IsActive ? GauntletRun.EnemyBlessings : null);
+        side.rowCount = BonusRow.Fill(side.list, bonusRowPrefab, side.rows,
+            GauntletRun.IsActive ? GauntletRun.EnemyBonuses : null);
     }
 
     /// <summary>

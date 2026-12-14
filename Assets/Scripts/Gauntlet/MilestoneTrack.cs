@@ -232,9 +232,10 @@ public class MilestoneTrack : MonoBehaviour
             if (!used) continue;
 
             var milestone = _milestones[i];
-            node.SetLabels(GauntletRun.MilestoneRewardName(milestone.Reward), milestone.Xp.ToString());
-            node.SetRewardIcon(GauntletRun.Catalog.Icon(milestone.Reward),
-                GauntletRun.Catalog.IconTint(milestone.Reward, Color.white));
+            var bonus = milestone.Bonus;
+            node.SetLabels(GauntletRun.BonusName(bonus), milestone.Xp.ToString());
+            node.SetRewardIcon(bonus != null ? bonus.icon : null,
+                bonus != null ? bonus.IconTint(Color.white) : Color.white);
         }
 
         LayoutNodes();

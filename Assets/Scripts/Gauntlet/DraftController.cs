@@ -455,14 +455,14 @@ public class DraftController : MonoBehaviour
 
         var milestone = milestones[index];
         string status;
-        if (milestone.Reward == MilestoneReward.None) status = GauntletRun.MilestoneRewardDescription(milestone.Reward);
+        if (milestone.Bonus == null) status = GauntletRun.BonusDescription(milestone.Bonus);
         else if (milestone.Claimed) status = "Claimed";
-        else if (!milestone.Reached) status = $"{GauntletRun.MilestoneRewardDescription(milestone.Reward)}. Reach {milestone.Xp} XP to unlock";
-        else status = $"{GauntletRun.MilestoneRewardDescription(milestone.Reward)}. Click to claim";
+        else if (!milestone.Reached) status = $"{GauntletRun.BonusDescription(milestone.Bonus)}. Reach {milestone.Xp} XP to unlock";
+        else status = $"{GauntletRun.BonusDescription(milestone.Bonus)}. Click to claim";
 
         ClearOptions();
         SetDraftCompleted(false);
-        SetDraftPanel(WithSubtitle($"{milestone.Xp} XP: {GauntletRun.MilestoneRewardName(milestone.Reward)}", status));
+        SetDraftPanel(WithSubtitle($"{milestone.Xp} XP: {GauntletRun.BonusName(milestone.Bonus)}", status));
 
         if (!milestone.Reached || milestone.Claimed) return;
 

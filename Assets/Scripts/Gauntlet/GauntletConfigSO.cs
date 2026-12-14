@@ -1,63 +1,16 @@
 using System;
 using System.Collections.Generic;
 using UnityEngine;
-
-/// <summary>
-/// A buff the enemy of a Forged in Battle battle may be rolled with. Later battles roll more of them
-/// (<see cref="GauntletConfigSO.Encounter.enemyBlessings"/>); <see cref="GauntletRun"/> applies them.
-/// </summary>
-public enum GauntletBlessing
-{
-    /// <summary>The first few minions the enemy summons get +1/+1.</summary>
-    StrongerMinions,
-    /// <summary>The enemy's deck is made of upgraded cards, on a balanced curve, duplicates allowed.</summary>
-    UpgradedDeck,
-    /// <summary>A random extra passive. The only blessing that can be rolled more than once.</summary>
-    ExtraPassive,
-    /// <summary>Extra health on the enemy hero.</summary>
-    BonusHealth,
-    /// <summary>The enemy starts with a random minion already on its spawn row.</summary>
-    StartingMinion,
-    /// <summary>Extra cards in the enemy's starting hand.</summary>
-    BiggerHand,
-    /// <summary>The enemy's mana ramp starts higher.</summary>
-    StartingMana,
-    /// <summary>One of the enemy hero's own passives is swapped for its forged version.</summary>
-    ForgedPassive,
-}
-
-/// <summary>
-/// What a milestone of the Forged in Battle progression track gives the player once the run's XP (the
-/// summed end-of-match scores) reaches it. Every milestone's reward is rolled from
-/// <see cref="GauntletConfigSO.randomRewardPool"/> when the hero is picked.
-///
-/// New base cards are deliberately NOT in here: those are the reward of winning a battle, handed out by
-/// the rewards panel over the end-of-match screen (<see cref="GauntletRun.PendingBattleReward"/>).
-/// </summary>
-public enum MilestoneReward
-{
-    /// <summary>Nothing yet: a placeholder milestone, used when the pool has nothing left to offer.</summary>
-    None,
-    /// <summary>Draft upgraded cards, one pick at a time.</summary>
-    UpgradedCards,
-    /// <summary>Draft one extra passive for the hero.</summary>
-    NewPerk,
-    /// <summary>One of the hero's passives, picked at random, is swapped for its forged version.</summary>
-    ForgePerk,
-    /// <summary>More max (and current) health for the hero.</summary>
-    BonusHealth,
-    /// <summary>More attack for the hero.</summary>
-    BonusAttack,
-    /// <summary>More cards in the player's starting hand, every battle for the rest of the run.</summary>
-    BiggerHand,
-    /// <summary>Pick one of a few random cards already in the deck; a second copy of it is added.</summary>
-    DuplicateCard,
-}
+using UnityEngine.Serialization;
 
 /// <summary>
 /// Tuning for the Forged in Battle mode (the draft gauntlet): the player picks a hero and drafts a small
 /// deck out of base cards, then fights a fixed sequence of AI opponents. Each win's score is added to the
-/// run's XP, which unlocks rewards along the milestone track. Loaded from <see cref="ResourcePath"/>, like the other Resources-backed configs.
+/// run's XP, which unlocks bonuses along the milestone track. Loaded from <see cref="ResourcePath"/>, like the other Resources-backed configs.
+///
+/// What the run hands out -- to the player on the milestone track and in the shop, to the enemies as
+/// they get tougher -- are bonuses (<see cref="BonusSO"/>): each is its own asset, with its effect, its
+/// amount, its wording, its icon and its price. This config only says which bonuses each pool draws from.
 /// </summary>
 [CreateAssetMenu(fileName = "GauntletConfig", menuName = "Game Modes/Gauntlet Config")]
 public class GauntletConfigSO : ScriptableObject
@@ -76,8 +29,13 @@ public class GauntletConfigSO : ScriptableObject
         [Tooltip("Cards in the enemy's randomly generated base-card deck.")]
         [Min(1)] public int enemyDeckSize = 10;
 
-        [Tooltip("Random blessings (enemy buffs) rolled for this battle, from the blessing pool.")]
-        [Min(0)] public int enemyBlessings = 0;
+        [Tooltip("Random bonuses (enemy buffs) rolled for this battle, from the enemy bonus pool.")]
+        [FormerlySerializedAs("enemyBlessings")]
+        [Min(0)] public int enemyBonuses = 0;
+
+        [Tooltip("Coins for winning this battle, on top of the coins its kills are worth. Raise it battle " +
+                 "by battle so each match pays more than the last.")]
+        [Min(0)] public int winCoins = 10;
     }
 
     [Header("Draft")]
@@ -105,52 +63,106 @@ public class GauntletConfigSO : ScriptableObject
              "track unlocks once the first battle is won; every reached milestone must be claimed before the next battle.")]
     [Min(1)] public int milestoneXpStep = 266;
 
-    [Tooltip("Regular nodes on the track, evenly spaced by the step above. Each is rolled a reward from the random pool.")]
+    [Tooltip("Regular nodes on the track, evenly spaced by the step above. Each is rolled a bonus from the random pool.")]
     [Min(1)] public int milestoneCount = 3;
 
-    [Tooltip("Rewards a regular milestone can roll. A run rolls each at most once while there are enough to go " +
-             "around; rewards that can't apply to the picked hero are left out.")]
-    public List<MilestoneReward> randomRewardPool = new List<MilestoneReward>
-    {
-        MilestoneReward.UpgradedCards,
-        MilestoneReward.BonusHealth,
-        MilestoneReward.BonusAttack,
-        MilestoneReward.BiggerHand,
-        MilestoneReward.DuplicateCard,
-    };
+    [Tooltip("Bonuses a regular milestone can roll. A run rolls each at most once while there are enough to go " +
+             "around; bonuses that can't apply to the picked hero are left out. Player bonuses only: " +
+             "Upgraded Cards, New Perk, Forge Perk, Bonus Health, Bonus Attack, Bigger Hand, Duplicate Card.")]
+    public List<BonusSO> randomBonusPool = new List<BonusSO>();
 
     [Tooltip("XP of the final milestone, after the regular ones. 0 leaves it out.")]
     [Min(0)] public int finalMilestoneXp = 900;
 
-    [Tooltip("Rewards the final milestone can roll; rewards that can't apply to the picked hero (Forge Perk " +
-             "with nothing to forge) are left out.")]
-    public List<MilestoneReward> finalRewardPool = new List<MilestoneReward>
-    {
-        MilestoneReward.NewPerk,
-        MilestoneReward.ForgePerk,
-    };
-
-    [Tooltip("Upgraded Cards: upgraded cards drafted (one pick each).")]
-    [Min(1)] public int milestoneUpgradedPicks = 1;
-
-    [Tooltip("New Perk: passives offered; the player keeps one.")]
-    [Min(1)] public int perkChoiceCount = 3;
-
-    [Tooltip("Bonus Health: added to the hero's max and current health.")]
-    [Min(1)] public int milestoneBonusHealth = 3;
-
-    [Tooltip("Bonus Attack: added to the hero's attack.")]
-    [Min(1)] public int milestoneBonusAttack = 1;
-
-    [Tooltip("Bigger Hand: cards added to the player's starting hand, every battle for the rest of the run.")]
-    [Min(1)] public int milestoneExtraStartingCards = 1;
-
-    [Tooltip("Duplicate: cards of the deck offered; the player picks one to add a second copy of.")]
-    [Min(1)] public int duplicateChoiceCount = 3;
+    [Tooltip("Bonuses the final milestone can roll; bonuses that can't apply to the picked hero (Forge Perk " +
+             "with nothing to forge) are left out. Player bonuses only.")]
+    public List<BonusSO> finalBonusPool = new List<BonusSO>();
 
     [Header("Battle rewards")]
     [Tooltip("Base cards the rewards panel offers after a won battle (one pick of cardChoiceCount each).")]
     [Min(1)] public int battleCardPicks = 2;
+
+    [Header("Coins")]
+    [Tooltip("Coins per point of mana of every enemy minion killed in a won battle: a 3-mana minion is " +
+             "worth 3 coins at 1. Added to the encounter's Win Coins.")]
+    [Min(0)] public int coinsPerKilledMana = 1;
+
+    [Tooltip("Coins the run starts with.")]
+    [Min(0)] public int startingCoins = 0;
+
+    [Header("Shop")]
+    [Tooltip("Battles that must be won before the shop tab opens. 3 = it opens after the third fight.")]
+    [Min(0)] public int shopUnlockAfterWins = 3;
+
+    [Tooltip("Random base cards stocked per visit.")]
+    [Min(0)] public int shopCardCount = 3;
+
+    [Tooltip("Random upgraded cards stocked per visit, after the base ones.")]
+    [Min(0)] public int shopUpgradedCardCount = 2;
+
+    [Tooltip("How many of the stocked cards are on sale.")]
+    [Min(0)] public int shopSaleCount = 1;
+
+    [Tooltip("Fraction knocked off a card on sale. 0.5 = half price.")]
+    [Range(0f, 1f)] public float shopSaleDiscount = 0.5f;
+
+    [Tooltip("A card costs this much, plus Card Price Per Mana for each point of its mana cost.")]
+    [Min(0)] public int cardPriceBase = 10;
+    [Min(0)] public int cardPricePerMana = 4;
+
+    [Tooltip("Bonuses the shop can stock; each sells for its own price. How many are stocked per visit is set " +
+             "by the shop panel's bonus slots in the prefab (each bonus at most once per stock). Only player " +
+             "bonuses that apply on the spot can be sold: Bonus Health, Bonus Attack, Bigger Hand and Forge " +
+             "Perk. The ones that owe a pick (Upgraded Cards, Duplicate Card, New Perk) are never stocked.")]
+    public List<BonusSO> shopBonuses = new List<BonusSO>();
+
+    /// <summary>
+    /// Every coin amount in the game is even: payouts, prices, the starting purse. Rounds an odd
+    /// <paramref name="amount"/> up to the next even number (never below 0).
+    /// </summary>
+    public static int EvenCoins(int amount) => amount <= 0 ? 0 : amount + (amount & 1);
+
+    /// <summary>What <paramref name="card"/> sells for in the shop. Always even.</summary>
+    public int CardPrice(CardSO card) =>
+        card == null ? 0 : EvenCoins(cardPriceBase + Mathf.Max(0, card.cost) * cardPricePerMana);
+
+    /// <summary>What <paramref name="bonus"/> sells for in the shop. Always even.</summary>
+    public int BonusPrice(BonusSO bonus) => bonus == null ? 0 : EvenCoins(bonus.price);
+
+    /// <summary>What an item at <paramref name="price"/> sells for while on sale: the nearest even amount.</summary>
+    public int SalePrice(int price) =>
+        Mathf.Max(0, Mathf.RoundToInt(price * (1f - shopSaleDiscount) / 2f) * 2);
+
+    /// <summary>Coins the run starts with. Always even.</summary>
+    public int StartingCoins => EvenCoins(startingCoins);
+
+#if UNITY_EDITOR
+    // Keeps the authored coin values even in the Inspector, so what is typed is what is paid.
+    private void OnValidate()
+    {
+        startingCoins = EvenCoins(startingCoins);
+        cardPriceBase = EvenCoins(cardPriceBase);
+        cardPricePerMana = EvenCoins(cardPricePerMana);
+        if (encounters != null)
+            foreach (var e in encounters)
+                if (e != null) e.winCoins = EvenCoins(e.winCoins);
+
+        WarnMisplaced(randomBonusPool, nameof(randomBonusPool), b => b.ForPlayer, "the player can't hold it");
+        WarnMisplaced(finalBonusPool, nameof(finalBonusPool), b => b.ForPlayer, "the player can't hold it");
+        WarnMisplaced(shopBonuses, nameof(shopBonuses), b => b.ForPlayer && !b.OwesPick,
+            "the shop only sells player bonuses that apply on the spot");
+        WarnMisplaced(enemyBonusPool, nameof(enemyBonusPool), b => b.ForEnemy, "an enemy can't hold it");
+    }
+
+    // A bonus in a pool its effect doesn't fit is never rolled from it; say so rather than skip it silently.
+    private void WarnMisplaced(List<BonusSO> pool, string poolName, Func<BonusSO, bool> fits, string why)
+    {
+        if (pool == null) return;
+        foreach (var bonus in pool)
+            if (bonus != null && !fits(bonus))
+                Debug.LogWarning($"[Gauntlet] '{bonus.name}' ({bonus.effect}) in {poolName} is never rolled: {why}.", this);
+    }
+#endif
 
     [Header("Between battles")]
     [Tooltip("Flat health restored to the player's hero after a won battle. 0 = no healing. Never above max health.")]
@@ -169,71 +181,40 @@ public class GauntletConfigSO : ScriptableObject
     [Tooltip("Fought in order. Clearing the last one wins the run.")]
     public List<Encounter> encounters = new List<Encounter>
     {
-        new Encounter { label = "Battle 1", enemyHealthMultiplier = 0.33f, enemyDeckSize = 10, enemyBlessings = 0 },
-        new Encounter { label = "Battle 2", enemyHealthMultiplier = 0.5f, enemyDeckSize = 10, enemyBlessings = 1 },
-        new Encounter { label = "Battle 3", enemyHealthMultiplier = 0.75f, enemyDeckSize = 10, enemyBlessings = 2 },
-        new Encounter { label = "Final Battle", enemyHealthMultiplier = 1f, enemyDeckSize = 10, enemyBlessings = 3 },
+        new Encounter { label = "Battle 1", enemyHealthMultiplier = 0.33f, enemyDeckSize = 10, enemyBonuses = 0, winCoins = 10 },
+        new Encounter { label = "Battle 2", enemyHealthMultiplier = 0.5f, enemyDeckSize = 10, enemyBonuses = 1, winCoins = 16 },
+        new Encounter { label = "Battle 3", enemyHealthMultiplier = 0.75f, enemyDeckSize = 10, enemyBonuses = 2, winCoins = 20 },
+        new Encounter { label = "Final Battle", enemyHealthMultiplier = 1f, enemyDeckSize = 10, enemyBonuses = 3, winCoins = 26 },
     };
 
     [Tooltip("When on, an enemy never uses the same hero the player picked (if another hero exists).")]
     public bool avoidMirrorHero = false;
 
-    [Header("Blessings")]
-    [Tooltip("Blessings an encounter can roll. Each is rolled at most once per battle, except Extra Passive, " +
-             "which can stack up to extraPassiveMaxStacks times.")]
-    public List<GauntletBlessing> blessingPool = new List<GauntletBlessing>
-    {
-        GauntletBlessing.StrongerMinions,
-        GauntletBlessing.UpgradedDeck,
-        GauntletBlessing.ExtraPassive,
-        GauntletBlessing.BonusHealth,
-        GauntletBlessing.StartingMinion,
-        GauntletBlessing.BiggerHand,
-        GauntletBlessing.StartingMana,
-        GauntletBlessing.ForgedPassive,
-    };
+    [Header("Enemy bonuses")]
+    [Tooltip("Bonuses an encounter can roll. Each is rolled at most once per battle, except Extra Passive, " +
+             "which can stack up to extraPassiveMaxStacks times. Enemy bonuses only: Stronger Minions, " +
+             "Upgraded Deck, Extra Passive, Bonus Health, Starting Minion, Bigger Hand, Starting Mana, Forge Perk.")]
+    public List<BonusSO> enemyBonusPool = new List<BonusSO>();
 
-    [Tooltip("How many times Extra Passive can be rolled for one battle.")]
+    [Tooltip("How many times an Extra Passive bonus can be rolled for one battle.")]
     [Range(1, MatchModifiers.MaxExtraPassives)] public int extraPassiveMaxStacks = 2;
 
-    [Tooltip("Stronger Minions: how many of the enemy's first summoned minions are buffed.")]
-    [Min(1)] public int strongerMinionsCount = 3;
-
-    [Tooltip("Stronger Minions: attack and health added to each of them.")]
-    [Min(1)] public int strongerMinionsBonus = 1;
-
-    [Tooltip("Upgraded Deck: cards in the enemy's upgraded deck (replaces the encounter's deck size).")]
-    [Min(1)] public int upgradedDeckSize = 15;
-
-    [Tooltip("Bonus Health: added to the enemy hero's health after the encounter's multiplier.")]
-    [Min(1)] public int bonusHealth = 5;
-
-    [Tooltip("Starting Minion: mana cost of the random base minion the enemy starts with on the board.")]
-    [Min(0)] public int startingMinionCost = 3;
-
-    [Tooltip("Bigger Hand: extra cards in the enemy's starting hand.")]
-    [Min(1)] public int extraStartingCards = 2;
-
-    [Tooltip("Starting Mana: max mana the enemy has on its first turn.")]
-    [Min(1)] public int blessedStartingMana = 3;
-
     /// <summary>
-    /// What a milestone reward is worth: the number its wording is written around ({0} in
-    /// <see cref="MilestoneRewardCatalogSO"/>) -- the health it adds, the cards it offers, and so on.
-    /// Rewards that are not a quantity of anything are worth 0.
+    /// The bonus a save stored as <paramref name="assetName"/>: one of the pools' own first, then any
+    /// under Resources/<see cref="BonusSO.ResourceFolder"/> (a bonus since taken out of its pool is still
+    /// the bonus the run was rolled with). Null if there is none by that name.
     /// </summary>
-    public int RewardAmount(MilestoneReward reward)
+    public BonusSO FindBonus(string assetName)
     {
-        switch (reward)
+        if (string.IsNullOrEmpty(assetName)) return null;
+
+        foreach (var pool in new[] { randomBonusPool, finalBonusPool, shopBonuses, enemyBonusPool })
         {
-            case MilestoneReward.UpgradedCards: return milestoneUpgradedPicks;
-            case MilestoneReward.NewPerk: return perkChoiceCount;
-            case MilestoneReward.BonusHealth: return milestoneBonusHealth;
-            case MilestoneReward.BonusAttack: return milestoneBonusAttack;
-            case MilestoneReward.BiggerHand: return milestoneExtraStartingCards;
-            case MilestoneReward.DuplicateCard: return duplicateChoiceCount;
-            default: return 0;
+            if (pool == null) continue;
+            foreach (var bonus in pool)
+                if (bonus != null && bonus.name == assetName) return bonus;
         }
+        return BonusSO.Find(assetName);
     }
 
     [Header("Scenes")]

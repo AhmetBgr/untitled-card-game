@@ -1,17 +1,18 @@
 using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// The Hero Info tab of the end-of-match panel: the run's hero as it will start its next battle, the
-/// deck it fights with, and the lasting milestone rewards it has claimed -- the player's own "blessings",
-/// worded the way the versus intro words them (<see cref="GauntletPlayerBlessings"/>).
+/// deck it fights with, and the lasting milestone rewards it has claimed -- the player's own "bonuses",
+/// worded the way the versus intro words them (<see cref="GauntletPlayerBonuses"/>).
 ///
 /// The hero panel and deck list are the Draft scene's own layouts (Assets/Prefabs/UI/Draft) nested under
 /// the panel, filled with the same helpers the run's loadout fills its own with
-/// (<see cref="GauntletHeroPanelView.ShowRunHero"/>, <see cref="GauntletDeckList"/>). The blessings block
-/// is one <see cref="BlessingRow"/> per reward, cloned from the Draft scene's row prefab; a run with no
-/// lasting reward yet hides the block altogether. Anything authored under the deck list or the blessings
+/// (<see cref="GauntletHeroPanelView.ShowRunHero"/>, <see cref="GauntletDeckList"/>). The bonuses block
+/// is one <see cref="BonusRow"/> per reward, cloned from the Draft scene's row prefab; a run with no
+/// lasting reward yet hides the block altogether. Anything authored under the deck list or the bonuses
 /// list is a preview and is cleared on the first fill.
 ///
 /// Read-only: nothing here is picked. <see cref="GameOverTabs"/> refreshes it as its tab opens.
@@ -26,15 +27,18 @@ public class GameOverHeroInfo : MonoBehaviour
     [Tooltip("Entries are cloned from this one; the authored entries next to it are placeholders and get removed.")]
     [SerializeField] private CardButtonHandler deckEntryTemplate;
 
-    [Header("Blessings")]
-    [Tooltip("The whole blessings block, header included: hidden when the run has no lasting reward yet.")]
-    [SerializeField] private GameObject blessingsRoot;
+    [Header("Bonuses")]
+    [Tooltip("The whole bonuses block, header included: hidden when the run has no lasting reward yet.")]
+    [FormerlySerializedAs("blessingsRoot")]
+    [SerializeField] private GameObject bonusesRoot;
     [Tooltip("Where the reward rows go, one per reward. Anything authored under it is a preview, cleared on the first fill.")]
-    [SerializeField] private RectTransform blessingList;
-    [SerializeField] private BlessingRow blessingRowPrefab;
+    [FormerlySerializedAs("blessingList")]
+    [SerializeField] private RectTransform bonusList;
+    [FormerlySerializedAs("blessingRowPrefab")]
+    [SerializeField] private BonusRow bonusRowPrefab;
 
     private readonly List<CardButtonHandler> _deckEntries = new List<CardButtonHandler>();
-    private readonly List<BlessingRow> _rows = new List<BlessingRow>();
+    private readonly List<BonusRow> _rows = new List<BonusRow>();
     private bool _initialised;
 
     /// <summary>
@@ -48,9 +52,9 @@ public class GameOverHeroInfo : MonoBehaviour
 
         GauntletDeckList.ClearPlaceholders(deckEntryTemplate);
 
-        if (blessingList != null)
-            for (int i = blessingList.childCount - 1; i >= 0; i--)
-                Destroy(blessingList.GetChild(i).gameObject);
+        if (bonusList != null)
+            for (int i = bonusList.childCount - 1; i >= 0; i--)
+                Destroy(bonusList.GetChild(i).gameObject);
     }
 
     /// <summary>Brings the hero, its deck and its rewards up to date with the run as it stands.</summary>
@@ -60,14 +64,14 @@ public class GameOverHeroInfo : MonoBehaviour
 
         if (!GauntletRun.IsActive)
         {
-            if (blessingsRoot != null) blessingsRoot.SetActive(false);
+            if (bonusesRoot != null) bonusesRoot.SetActive(false);
             return;
         }
 
         hero?.ShowRunHero();
         GauntletDeckList.Refresh(deckHeaderText, deckEntryTemplate, _deckEntries, GauntletRun.Deck);
 
-        int rows = GauntletPlayerBlessings.Fill(blessingList, blessingRowPrefab, _rows);
-        if (blessingsRoot != null) blessingsRoot.SetActive(rows > 0);
+        int rows = GauntletPlayerBonuses.Fill(bonusList, bonusRowPrefab, _rows);
+        if (bonusesRoot != null) bonusesRoot.SetActive(rows > 0);
     }
 }

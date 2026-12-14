@@ -20,16 +20,30 @@ MonoBehaviour:
   distinctOptionsPerPick: 1
   milestoneXpStep: 266
   milestoneCount: 3
-  randomRewardPool: 0100000004000000050000000600000007000000
+  randomBonusPool:
+  - {fileID: 11400000, guid: 39a182262c6adee478c97a85fc49a2e2, type: 2}
+  - {fileID: 11400000, guid: 8d75fb79e41ea5d49bc4dc2bc774f9fa, type: 2}
+  - {fileID: 11400000, guid: 49e5c22a890899f438ebbe54e5fdae0c, type: 2}
+  - {fileID: 11400000, guid: b9e362f901b75a44babb49692788eb7e, type: 2}
+  - {fileID: 11400000, guid: 947f9e6c9740d3742a27f18feb8db94e, type: 2}
   finalMilestoneXp: 900
-  finalRewardPool: 02000000
-  milestoneUpgradedPicks: 1
-  perkChoiceCount: 3
-  milestoneBonusHealth: 3
-  milestoneBonusAttack: 1
-  milestoneExtraStartingCards: 1
-  duplicateChoiceCount: 3
+  finalBonusPool:
+  - {fileID: 11400000, guid: 9da5528bbab33ea4ab1626c4437e77b9, type: 2}
   battleCardPicks: 2
+  coinsPerKilledMana: 1
+  startingCoins: 0
+  shopUnlockAfterWins: 3
+  shopCardCount: 3
+  shopUpgradedCardCount: 2
+  shopSaleCount: 1
+  shopSaleDiscount: 0.5
+  cardPriceBase: 10
+  cardPricePerMana: 4
+  shopBonuses:
+  - {fileID: 11400000, guid: 8d75fb79e41ea5d49bc4dc2bc774f9fa, type: 2}
+  - {fileID: 11400000, guid: 49e5c22a890899f438ebbe54e5fdae0c, type: 2}
+  - {fileID: 11400000, guid: b9e362f901b75a44babb49692788eb7e, type: 2}
+  - {fileID: 11400000, guid: 866e7e0e5ded53445861d97b1cfb9002, type: 2}
   healAfterWin: 0
   healAfterWinPercent: 0
   keepHeroAttack: 1
@@ -38,29 +52,34 @@ MonoBehaviour:
   - label: Battle 1
     enemyHealthMultiplier: 0.25
     enemyDeckSize: 5
-    enemyBlessings: 0
+    enemyBonuses: 0
+    winCoins: 10
   - label: Battle 2
     enemyHealthMultiplier: 0.4
     enemyDeckSize: 7
-    enemyBlessings: 1
+    enemyBonuses: 1
+    winCoins: 16
   - label: Battle 3
     enemyHealthMultiplier: 0.7
     enemyDeckSize: 10
-    enemyBlessings: 3
+    enemyBonuses: 3
+    winCoins: 20
   - label: Final Battle
     enemyHealthMultiplier: 1
     enemyDeckSize: 10
-    enemyBlessings: 5
+    enemyBonuses: 5
+    winCoins: 26
   avoidMirrorHero: 0
-  blessingPool: 0000000001000000020000000300000004000000050000000600000007000000
+  enemyBonusPool:
+  - {fileID: 11400000, guid: 47e5275b8f630714087a71dda898e927, type: 2}
+  - {fileID: 11400000, guid: a369c7f6b1fc2c44e8e687401d7666c7, type: 2}
+  - {fileID: 11400000, guid: aa2b68ebfe60520428b19e5ae69ab577, type: 2}
+  - {fileID: 11400000, guid: 2fc97e1c94935d341abc96455317ee65, type: 2}
+  - {fileID: 11400000, guid: 3cb83a31fd06a994586a470fd9e72c1f, type: 2}
+  - {fileID: 11400000, guid: 1fae65c523cc26848bc671d48a35d2de, type: 2}
+  - {fileID: 11400000, guid: 5d2e61a65c7b20641bb80b6ef92992e5, type: 2}
+  - {fileID: 11400000, guid: 4d5fd0420f94f684885ee2a942b4a024, type: 2}
   extraPassiveMaxStacks: 2
-  strongerMinionsCount: 3
-  strongerMinionsBonus: 1
-  upgradedDeckSize: 15
-  bonusHealth: 5
-  startingMinionCost: 3
-  extraStartingCards: 2
-  blessedStartingMana: 3
   draftSceneName: Draft
   gameSceneName: Game
   menuSceneName: MainMenu

@@ -66,7 +66,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1991685195887230605}
   m_Layer: 0
-  m_Name: EnemyBlessings
+  m_Name: EnemyBonuses
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -181,9 +181,9 @@ MonoBehaviour:
   playerPanel: {fileID: 151255618456848607}
   opponentPanel: {fileID: 383274124402574614}
   separator: {fileID: 6062996850837042134}
-  playerBlessings: {fileID: 8360895290201612972}
-  opponentBlessings: {fileID: 1991685195887230605}
-  blessingRowPrefab: {fileID: 4396138857388596246, guid: 093b27691171b7743996d5e950bb759b,
+  playerBonuses: {fileID: 8360895290201612972}
+  opponentBonuses: {fileID: 1991685195887230605}
+  bonusRowPrefab: {fileID: 4396138857388596246, guid: 093b27691171b7743996d5e950bb759b,
     type: 3}
   clickLabel: {fileID: 2033175741093013938}
   proceedButton: {fileID: 6590628544803221265}
@@ -217,8 +217,6 @@ MonoBehaviour:
   slideMargin: 40
   labelDelay: 0
   labelFadeDuration: 0.3
-  labelPulseAlpha: 0.35
-  labelPulseDuration: 0.8
   fadeOutDelay: 0
   fadeOutDuration: 0.3
   fadeOutEase: 1
@@ -621,7 +619,7 @@ GameObject:
   m_Component:
   - component: {fileID: 8360895290201612972}
   m_Layer: 0
-  m_Name: PlayerBlessings
+  m_Name: PlayerBonuses
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0

@@ -123,6 +123,7 @@ public class StatsTracker : Singleton<StatsTracker>
         else
         {
             stats.enemyMinionsKilled++;
+            if (minion.card != null) stats.enemyManaKilled += Mathf.Max(0, minion.card.cost);
             killsThisTurn++;
             if (killsThisTurn > stats.maxKillsInOneTurn) stats.maxKillsInOneTurn = killsThisTurn;
 

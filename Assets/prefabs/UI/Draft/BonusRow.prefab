@@ -228,7 +228,7 @@ GameObject:
   - component: {fileID: 8719546405095935060}
   - component: {fileID: 4396138857388596246}
   m_Layer: 0
-  m_Name: BlessingRow
+  m_Name: BonusRow
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -305,7 +305,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ea5c7a3271b5ba746a1c9757d55ad972, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::BlessingRow
+  m_EditorClassIdentifier: Assembly-CSharp::BonusRow
   text: {fileID: 7275968733948734487}
   nameColor: '#FFD36B'
 --- !u!1 &9024619786108593963

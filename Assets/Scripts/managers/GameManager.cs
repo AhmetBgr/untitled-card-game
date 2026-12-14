@@ -77,7 +77,7 @@ public class GameManager : Singleton<GameManager>
     private int PlayerStartingMana => GauntletRun.StartingManaFor(SelectionSide.Player,
         IsTutorialMatch ? tutorialPlayerStartingMana : playerStartingMana);
 
-    // Forged in Battle's Head Start blessing raises it; otherwise the configured value.
+    // Forged in Battle's Head Start bonus raises it; otherwise the configured value.
     private int OpponentStartingMana => GauntletRun.StartingManaFor(SelectionSide.Opponent, opponentStartingMana);
 
     // "This side hasn't taken a turn yet", so their next turn opens on their starting mana rather
@@ -389,7 +389,7 @@ public class GameManager : Singleton<GameManager>
 
     /// <summary>
     /// The passives added for <paramref name="side"/> on top of the hero's own: a Forged in Battle
-    /// enemy's Extra Passive blessings, else the setup screen's picks, or null unless the
+    /// enemy's Extra Passive bonuses, else the setup screen's picks, or null unless the
     /// multiple-passives modifier is on for this match.
     /// </summary>
     static IReadOnlyList<HeroPassiveSO> ExtraPassivesFor(SelectionSide side)
@@ -430,7 +430,7 @@ public class GameManager : Singleton<GameManager>
         MatchModifiers.ApplyHeroSetup(player != null ? player.hero : null, SelectionSide.Player);
         MatchModifiers.ApplyHeroSetup(opponent != null ? opponent.hero : null, SelectionSide.Opponent);
 
-        // Forged in Battle scales the enemy's health per encounter and arms its blessings. No-op outside a run.
+        // Forged in Battle scales the enemy's health per encounter and arms its bonuses. No-op outside a run.
         GauntletRun.ApplyEnemySetup(opponent != null ? opponent.hero : null);
 
         heroPassives.Register(player != null ? player.hero : null, ExtraPassivesFor(SelectionSide.Player),
@@ -475,7 +475,7 @@ public class GameManager : Singleton<GameManager>
         opponent.DrawCard();
         yield return new WaitForSeconds(0.5f);
 
-        // Forged in Battle's Bigger Hand blessing. 0 outside a run.
+        // Forged in Battle's Bigger Hand bonus. 0 outside a run.
         for (int i = GauntletRun.ExtraStartingCardsFor(SelectionSide.Player); i > 0; i--)
         {
             player.DrawCard();

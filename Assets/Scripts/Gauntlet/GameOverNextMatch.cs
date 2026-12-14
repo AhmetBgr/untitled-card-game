@@ -3,14 +3,15 @@ using DG.Tweening;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using UnityEngine.Serialization;
 
 /// <summary>
 /// The Battles tab of the end-of-match panel: the run's encounters, any of which can be read.
 ///
 /// It is the Draft scene's own opponent briefing (Assets/Prefabs/UI/Draft/OpponentInfo) nested under the
-/// end-of-match panel: the enemy hero, and the blessings it fights with, one row each
-/// (<see cref="BlessingRow"/>, cloned from Assets/Prefabs/UI/Draft/BlessingRow). An enemy with no
-/// blessings hides the blessings block altogether.
+/// end-of-match panel: the enemy hero, and the bonuses it fights with, one row each
+/// (<see cref="BonusRow"/>, cloned from Assets/Prefabs/UI/Draft/BonusRow). An enemy with no
+/// bonuses hides the bonuses block altogether.
 ///
 /// The battle track's skulls pick the fight shown, past or future -- every enemy is rolled at the hero
 /// pick. Each skull shows the run as it stands (beaten ones crossed out and greyed,
@@ -19,14 +20,14 @@ using UnityEngine.UI;
 /// this tab's.
 ///
 /// Picking another fight splits the briefing down the middle: the left half (the hero) slides off the
-/// screen's left edge and the right half (the blessings) off its right edge, both are refilled while
+/// screen's left edge and the right half (the bonuses) off its right edge, both are refilled while
 /// away, and each comes back in from the side it left by. Every piece goes on its own turn: the hero,
-/// and each blessing row one after another. The timing, easing and cascade are the review
+/// and each bonus row one after another. The timing, easing and cascade are the review
 /// tabs' own (<see cref="GameOverTabs"/>, the same as the Draft scene's), so every slide moves alike.
 ///
 /// The halves sit in a layout group, which puts them back where it rests them on every rebuild. So the
 /// layout (and its size fitter) is switched off while they move, and back on for one rebuild while they
-/// are away -- refilling can show or hide the blessings and so move the hero -- so that they come back
+/// are away -- refilling can show or hide the bonuses and so move the hero -- so that they come back
 /// to the places the new fight lays them out at, not the old one's. Only x is slid.
 /// </summary>
 public class GameOverNextMatch : MonoBehaviour
@@ -47,12 +48,15 @@ public class GameOverNextMatch : MonoBehaviour
     [SerializeField] private GauntletHeroPanelView enemyHero;
     [SerializeField] private TextMeshProUGUI headerText;
 
-    [Header("Blessings")]
-    [Tooltip("The whole blessings block, header included: hidden when the enemy has none.")]
-    [SerializeField] private GameObject blessingsRoot;
-    [Tooltip("Where the blessing rows go, one per blessing. Anything authored under it is a preview, cleared on open.")]
-    [SerializeField] private RectTransform blessingList;
-    [SerializeField] private BlessingRow blessingRowPrefab;
+    [Header("Bonuses")]
+    [Tooltip("The whole bonuses block, header included: hidden when the enemy has none.")]
+    [FormerlySerializedAs("blessingsRoot")]
+    [SerializeField] private GameObject bonusesRoot;
+    [Tooltip("Where the bonus rows go, one per bonus. Anything authored under it is a preview, cleared on open.")]
+    [FormerlySerializedAs("blessingList")]
+    [SerializeField] private RectTransform bonusList;
+    [FormerlySerializedAs("blessingRowPrefab")]
+    [SerializeField] private BonusRow bonusRowPrefab;
 
     [Header("Battle track")]
     [Tooltip("One per encounter, in order. Clicking a skull shows that fight.")]
@@ -63,12 +67,12 @@ public class GameOverNextMatch : MonoBehaviour
     [Header("Slide")]
     [Tooltip("Leave and come back by the screen's left edge.")]
     [SerializeField] private RectTransform[] slideLeft;
-    [Tooltip("Leave and come back by the screen's right edge, along with every blessing row, each on its own turn.")]
+    [Tooltip("Leave and come back by the screen's right edge, along with every bonus row, each on its own turn.")]
     [SerializeField] private RectTransform[] slideRight;
     [Tooltip("Slide each half's pieces one after another, outer-most first out and last in, instead of all at once.")]
     [SerializeField] private bool cascade = true;
 
-    private readonly List<BlessingRow> _rows = new List<BlessingRow>();
+    private readonly List<BonusRow> _rows = new List<BonusRow>();
     // The layout the sliding pieces sit in: off while they move.
     private readonly List<Behaviour> _layout = new List<Behaviour>();
     private Sequence _slide;
@@ -91,14 +95,14 @@ public class GameOverNextMatch : MonoBehaviour
         if (_initialised) return;
         _initialised = true;
 
-        if (blessingList != null)
-            for (int i = blessingList.childCount - 1; i >= 0; i--)
-                Destroy(blessingList.GetChild(i).gameObject);
+        if (bonusList != null)
+            for (int i = bonusList.childCount - 1; i >= 0; i--)
+                Destroy(bonusList.GetChild(i).gameObject);
 
         CollectLayout(Parents(slideLeft));
         CollectLayout(Parents(slideRight));
         // The rows are made later, but always under the list.
-        if (blessingList != null) CollectLayout(new Transform[] { blessingList });
+        if (bonusList != null) CollectLayout(new Transform[] { bonusList });
 
         if (nodes == null) return;
         for (int i = 0; i < nodes.Length; i++)
@@ -120,7 +124,7 @@ public class GameOverNextMatch : MonoBehaviour
     }
 
     /// <summary>
-    /// Shows encounter <paramref name="encounterIndex"/>: its enemy, its blessings, its skull highlighted.
+    /// Shows encounter <paramref name="encounterIndex"/>: its enemy, its bonuses, its skull highlighted.
     /// Animated, the briefing slides out to both sides and back in with the new fight.
     /// </summary>
     public void Select(int encounterIndex, bool animate)
@@ -153,7 +157,7 @@ public class GameOverNextMatch : MonoBehaviour
         float enterAt = exitEnd + enterGap;
 
         // Left half: left-most out first and in last. Right half the mirror: right-most out first and in
-        // last. Pieces level with each other go top first out, top last in, so each blessing row takes
+        // last. Pieces level with each other go top first out, top last in, so each bonus row takes
         // its own turn.
         var left = new Half(LeftPieces, rightToLeft: false);
         var right = new Half(RightPieces, rightToLeft: true);
@@ -165,7 +169,7 @@ public class GameOverNextMatch : MonoBehaviour
         {
             ShowFight(encounterIndex);
 
-            // Shown or hidden blessings move the layout: settle it now, then take the pieces -- the new
+            // Shown or hidden bonuses move the layout: settle it now, then take the pieces -- the new
             // fight's rows -- from their new places.
             SetLayout(true);
             left.Park(margin);
@@ -187,10 +191,10 @@ public class GameOverNextMatch : MonoBehaviour
 
     private List<RectTransform> LeftPieces() => Showing(slideLeft, null);
 
-    /// <summary>The right half: its authored pieces, and every blessing row showing.</summary>
+    /// <summary>The right half: its authored pieces, and every bonus row showing.</summary>
     private List<RectTransform> RightPieces() => Showing(slideRight, _rows);
 
-    private static List<RectTransform> Showing(RectTransform[] pieces, List<BlessingRow> rows)
+    private static List<RectTransform> Showing(RectTransform[] pieces, List<BonusRow> rows)
     {
         var showing = new List<RectTransform>();
         if (pieces != null)
@@ -237,7 +241,7 @@ public class GameOverNextMatch : MonoBehaviour
     /// layout rests it, on its own turn in the cascade.
     ///
     /// The pieces that come back in are taken again once the half is away (<see cref="Park"/>): they are
-    /// the new fight's, and a fight with more blessings has more rows. So each phase is one tween that
+    /// the new fight's, and a fight with more bonuses has more rows. So each phase is one tween that
     /// places whichever pieces the half holds by then, each running its own eased slide within it.
     /// </summary>
     private class Half
@@ -323,7 +327,7 @@ public class GameOverNextMatch : MonoBehaviour
     {
         GauntletNextMatch.RefreshEncounter(encounterIndex, enemyHero, headerText, null, 0f);
         var enemy = GauntletRun.PreviewEnemy(encounterIndex);
-        ShowBlessings(enemy?.Blessings);
+        ShowBonuses(enemy?.Bonuses);
     }
 
     /// <summary>Jumps a running switch to its end: both halves home, filled with the selected fight.</summary>
@@ -349,11 +353,11 @@ public class GameOverNextMatch : MonoBehaviour
         }
     }
 
-    /// <summary>One row per blessing; a stacked one (Extra Passive) once, with a count. None hides the block.</summary>
-    private void ShowBlessings(IReadOnlyList<GauntletBlessing> blessings)
+    /// <summary>One row per bonus; a stacked one (Extra Passive) once, with a count. None hides the block.</summary>
+    private void ShowBonuses(IReadOnlyList<BonusSO> bonuses)
     {
-        int shown = BlessingRow.Fill(blessingList, blessingRowPrefab, _rows, blessings);
-        if (blessingsRoot != null) blessingsRoot.SetActive(shown > 0);
+        int shown = BonusRow.Fill(bonusList, bonusRowPrefab, _rows, bonuses);
+        if (bonusesRoot != null) bonusesRoot.SetActive(shown > 0);
     }
 
     /// <summary>The fight's weather icon under its skull, with its name and rules as the tooltip.</summary>

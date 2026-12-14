@@ -18,7 +18,7 @@ using UnityEngine.SceneManagement;
 /// adjust the heroes at match setup (<see cref="ApplyEnemySetup"/>, <see cref="RestorePlayerHero"/>),
 /// and what to do with the result (<see cref="OnBattleWon"/>, <see cref="OnBattleLost"/>).
 ///
-/// Later enemies are rolled with blessings (<see cref="GauntletBlessing"/>), which GameManager reads
+/// Later enemies are rolled with bonuses (<see cref="BonusSO"/>), which GameManager reads
 /// through the same kind of no-op-outside-a-run hooks: <see cref="OwnPassivesFor"/>,
 /// <see cref="ExtraPassivesFor"/>, <see cref="StartingManaFor"/>, <see cref="ExtraStartingCardsFor"/>
 /// and <see cref="SummonStartingMinion"/>.
@@ -45,28 +45,30 @@ public static class GauntletRun
     {
         public HeroSO hero;
         public readonly List<CardSO> deck = new List<CardSO>();
-        public readonly List<GauntletBlessing> blessings = new List<GauntletBlessing>();
+        public readonly List<BonusSO> bonuses = new List<BonusSO>();
         public readonly List<HeroPassiveSO> ownPassives = new List<HeroPassiveSO>();
         public readonly List<HeroPassiveSO> extraPassives = new List<HeroPassiveSO>();
         public CardSO startingMinion;
         public WeatherSO weather;
     }
 
-    /// <summary>One milestone of this run's track, with its Random reward already rolled.</summary>
+    /// <summary>One milestone of this run's track, with its bonus already rolled.</summary>
     public class MilestoneState
     {
         public int Xp { get; }
-        public MilestoneReward Reward { get; }
+
+        /// <summary>What the milestone gives, or null: a placeholder, when the pool had nothing left to offer.</summary>
+        public BonusSO Bonus { get; }
         public bool Claimed { get; internal set; }
 
         /// <summary>The first pick of a card reward, rolled once reached so a preview and the claim agree.</summary>
         internal List<CardSO> cardOptions;
         internal List<HeroPassiveSO> perkOptions;
 
-        public MilestoneState(int xp, MilestoneReward reward)
+        public MilestoneState(int xp, BonusSO bonus)
         {
             Xp = xp;
-            Reward = reward;
+            Bonus = bonus;
         }
 
         public bool Reached => GauntletRun.Xp >= Xp;
@@ -86,12 +88,9 @@ public static class GauntletRun
     public static GauntletConfigSO Config { get; private set; }
 
     /// <summary>
-    /// The tuning to read numbers off. <see cref="Config"/> outside a run is null -- the track and its
-    /// reward previews are read before (and after) one -- so the asset stands in for it there.
+    /// How the cards a won battle pays out read and look. A bonus's own wording and icon are on its
+    /// <see cref="BonusSO"/>.
     /// </summary>
-    private static GauntletConfigSO Tuning => Config != null ? Config : GauntletConfigSO.Load();
-
-    /// <summary>How the rewards read and look; every player-facing reward line comes from here.</summary>
     public static MilestoneRewardCatalogSO Catalog => MilestoneRewardCatalogSO.Load();
 
     public static HeroSO Hero { get; private set; }
@@ -171,7 +170,35 @@ public static class GauntletRun
     }
     private static bool _milestonesRevealed;
 
-    /// <summary>What the last instantly applied milestone did ("+5 Max Health"), or null.</summary>
+    // ---------------------------------------------------------------- Coins
+
+    /// <summary>Coins banked: spent in the shop, shown on the match HUD.</summary>
+    public static int Coins { get; private set; }
+
+    /// <summary>
+    /// Coins the battle just won still owes: its kills' mana times
+    /// <see cref="GauntletConfigSO.coinsPerKilledMana"/>, plus the encounter's
+    /// <see cref="GauntletConfigSO.Encounter.winCoins"/>. Collected on the rewards panel
+    /// (<see cref="CollectCoins"/>), or on the way out of the battle if somehow left there.
+    /// </summary>
+    public static int CoinsOwed { get; private set; }
+
+    /// <summary>Fires whenever <see cref="Coins"/> changes, with the new total.</summary>
+    public static event System.Action<int> CoinsChanged;
+
+    // ---------------------------------------------------------------- Shop
+
+    /// <summary>The shop's stock for this visit; null until it is rolled.</summary>
+    private static List<ShopItem> _shopItems;
+
+    /// <summary>Bonuses bought in the shop, in buying order, for the hero's list of lasting bonuses.</summary>
+    private static readonly List<BonusSO> _shopBonuses = new List<BonusSO>();
+    public static IReadOnlyList<BonusSO> ShopBonuses => _shopBonuses;
+
+    /// <summary>Fires after anything is bought, so every view of the run can catch up.</summary>
+    public static event System.Action ShopChanged;
+
+    /// <summary>What the last instantly applied bonus did ("+5 Max Health"), or null.</summary>
     public static string LastRewardMessage { get; private set; }
 
     private static readonly List<MilestoneState> _milestones = new List<MilestoneState>();
@@ -181,10 +208,10 @@ public static class GauntletRun
     private static readonly List<HeroPassiveSO> _playerOwnPassives = new List<HeroPassiveSO>();
     private static readonly List<HeroPassiveSO> _playerExtraPassives = new List<HeroPassiveSO>();
 
-    /// <summary>Attack from Bonus Attack milestones, re-added when the hero's attack isn't carried.</summary>
+    /// <summary>Attack from the player's Bonus Attack bonuses, re-added when the hero's attack isn't carried.</summary>
     private static int _rewardAttack;
 
-    /// <summary>Cards Bigger Hand milestones add to the player's starting hand.</summary>
+    /// <summary>Cards the player's Bigger Hand bonuses add to its starting hand.</summary>
     private static int _playerExtraStartingCards;
 
     /// <summary>A battle was won and its score hasn't been added to the XP yet.</summary>
@@ -194,7 +221,7 @@ public static class GauntletRun
 
     private static HeroSO _enemyHero;
     private static readonly List<CardSO> _enemyDeck = new List<CardSO>();
-    private static readonly List<GauntletBlessing> _enemyBlessings = new List<GauntletBlessing>();
+    private static readonly List<BonusSO> _enemyBonuses = new List<BonusSO>();
     private static readonly List<HeroPassiveSO> _enemyOwnPassives = new List<HeroPassiveSO>();
     private static readonly List<HeroPassiveSO> _enemyExtraPassives = new List<HeroPassiveSO>();
     private static CardSO _enemyStartingMinion;
@@ -202,6 +229,9 @@ public static class GauntletRun
 
     /// <summary>Stronger Minions: enemy summons still owed the buff this battle.</summary>
     private static int _strongerMinionsLeft;
+
+    /// <summary>Stronger Minions: the attack and health each of those summons gets.</summary>
+    private static int _strongerMinionsBonus;
 
     // ---------------------------------------------------------------- Saved run state
 
@@ -259,8 +289,8 @@ public static class GauntletRun
     /// <summary>The enemy rolled for the next battle, or null until <see cref="PrepareNextBattle"/> runs.</summary>
     public static HeroSO EnemyHero => _enemyHero;
 
-    /// <summary>The blessings rolled for the next battle's enemy, in roll order. Empty until it is rolled.</summary>
-    public static IReadOnlyList<GauntletBlessing> EnemyBlessings => _enemyBlessings;
+    /// <summary>The bonuses rolled for the next battle's enemy, in roll order. Empty until it is rolled.</summary>
+    public static IReadOnlyList<BonusSO> EnemyBonuses => _enemyBonuses;
 
     /// <summary>Every passive the next enemy plays with: its own (one maybe forged), then the extras.</summary>
     public static List<HeroPassiveSO> EnemyPassives
@@ -289,17 +319,30 @@ public static class GauntletRun
         int hp = encounter != null
             ? Mathf.Max(1, Mathf.RoundToInt(printedHealth * encounter.enemyHealthMultiplier))
             : printedHealth;
-        if (HasEnemyBlessing(GauntletBlessing.BonusHealth)) hp += Config.bonusHealth;
-        return hp;
+        return hp + TotalAmount(_enemyBonuses, BonusEffect.BonusHealth);
     }
 
-    public static bool HasEnemyBlessing(GauntletBlessing blessing) => _enemyBlessings.Contains(blessing);
+    /// <summary>The next battle's enemy was rolled a bonus with this effect.</summary>
+    public static bool HasEnemyBonus(BonusEffect effect) => EnemyBonus(effect) != null;
+
+    /// <summary>The first bonus with this effect the next battle's enemy was rolled, or null.</summary>
+    private static BonusSO EnemyBonus(BonusEffect effect) =>
+        _enemyBonuses.Find(b => b != null && b.effect == effect);
+
+    /// <summary>The summed amounts of every bonus with this effect: two Bonus Health bonuses add up.</summary>
+    private static int TotalAmount(List<BonusSO> bonuses, BonusEffect effect)
+    {
+        int total = 0;
+        foreach (var bonus in bonuses)
+            if (bonus != null && bonus.effect == effect) total += bonus.amount;
+        return total;
+    }
 
     /// <summary>One encounter's enemy as rolled at the hero pick, for showing any fight of the run.</summary>
     public class EnemyPreview
     {
         public HeroSO Hero { get; internal set; }
-        public IReadOnlyList<GauntletBlessing> Blessings { get; internal set; }
+        public IReadOnlyList<BonusSO> Bonuses { get; internal set; }
         public List<HeroPassiveSO> Passives { get; internal set; }
         public WeatherSO Weather { get; internal set; }
 
@@ -319,12 +362,12 @@ public static class GauntletRun
 
         int printed = roll.hero.defHealth > 0 ? roll.hero.defHealth : roll.hero.health;
         int hp = Mathf.Max(1, Mathf.RoundToInt(printed * Config.encounters[encounterIndex].enemyHealthMultiplier));
-        if (roll.blessings.Contains(GauntletBlessing.BonusHealth)) hp += Config.bonusHealth;
+        hp += TotalAmount(roll.bonuses, BonusEffect.BonusHealth);
 
         return new EnemyPreview
         {
             Hero = roll.hero,
-            Blessings = roll.blessings,
+            Bonuses = roll.bonuses,
             Passives = passives,
             Weather = roll.weather,
             StartingHealth = hp,
@@ -369,6 +412,10 @@ public static class GauntletRun
         _playerExtraPassives.Clear();
         _rewardAttack = 0;
         _playerExtraStartingCards = 0;
+        Coins = 0;
+        CoinsOwed = 0;
+        _shopItems = null;
+        _shopBonuses.Clear();
         _scorePending = false;
         _snapshot = null;
         ClearEnemy();
@@ -391,7 +438,7 @@ public static class GauntletRun
     {
         _enemyHero = null;
         _enemyDeck.Clear();
-        _enemyBlessings.Clear();
+        _enemyBonuses.Clear();
         _enemyOwnPassives.Clear();
         _enemyExtraPassives.Clear();
         _enemyStartingMinion = null;
@@ -406,6 +453,7 @@ public static class GauntletRun
         IsActive = true;
         Config = GauntletConfigSO.Load();
         PendingPicks = PicksThisStep = Config.initialDeckSize;
+        Coins = Config.StartingCoins;
 
         _seed = RunRandom.NewSeed();
         _rng = new RunRandom(_seed);
@@ -550,7 +598,7 @@ public static class GauntletRun
         _deck.Add(card);
         _cardOptions = null;
         if (PickingDuplicate)
-            LastRewardMessage = Catalog.Acquired(MilestoneReward.DuplicateCard, 1, card.cardName);
+            LastRewardMessage = ActiveBonus != null ? ActiveBonus.Acquired(card.cardName) : null;
         // Drained as they are taken, so walking away part-way through leaves the rest owed.
         if (_pickingBattleCards) BattleCardsOwed = PendingPicks - 1;
         if (--PendingPicks > 0)
@@ -606,7 +654,9 @@ public static class GauntletRun
     {
         if (_cardOptions == null)
         {
-            _cardOptions = PickingDuplicate ? RollDuplicateOptions() : RollCardOptions(PickingUpgraded);
+            _cardOptions = PickingDuplicate
+                ? RollDuplicateOptions(ActiveBonus != null ? ActiveBonus.amount : 0)
+                : RollCardOptions(PickingUpgraded);
             Persist();
         }
         return _cardOptions;
@@ -627,13 +677,13 @@ public static class GauntletRun
         return TakeRandom(pool, Config.cardChoiceCount, Config.distinctOptionsPerPick);
     }
 
-    /// <summary>Distinct cards of the deck offered for a Duplicate pick.</summary>
-    private static List<CardSO> RollDuplicateOptions()
+    /// <summary><paramref name="choices"/> distinct cards of the deck, offered for a Duplicate Card pick.</summary>
+    private static List<CardSO> RollDuplicateOptions(int choices)
     {
         var pool = new List<CardSO>();
         foreach (var card in _deck)
             if (card != null && !pool.Contains(card)) pool.Add(card);
-        return TakeRandom(pool, Config.duplicateChoiceCount, distinct: true);
+        return TakeRandom(pool, Mathf.Max(1, choices), distinct: true);
     }
 
     // ---------------------------------------------------------------- Milestones
@@ -644,23 +694,19 @@ public static class GauntletRun
     /// <summary>A reached milestone is still waiting to be claimed; the next battle can't start until it is.</summary>
     public static bool HasUnclaimedMilestone => _milestones.Exists(IsClaimable);
 
-    private static bool IsClaimable(MilestoneState m) => m.Reached && !m.Claimed && m.Reward != MilestoneReward.None;
+    private static bool IsClaimable(MilestoneState m) => m.Reached && !m.Claimed && m.Bonus != null;
+
+    /// <summary>The bonus of the milestone whose picks are owed (<see cref="ActiveMilestone"/>), or null.</summary>
+    private static BonusSO ActiveBonus =>
+        ActiveMilestone >= 0 && ActiveMilestone < _milestones.Count ? _milestones[ActiveMilestone].Bonus : null;
 
     /// <summary>
-    /// The reward hands the player a choice -- cards, or a perk -- instead of applying itself. Only one
-    /// such pick can be under way at a time: they all run through the same <see cref="PendingPicks"/>
-    /// session, and starting a second would throw away the options of the first.
-    /// </summary>
-    public static bool RewardOwesPick(MilestoneReward reward) =>
-        reward == MilestoneReward.UpgradedCards
-        || reward == MilestoneReward.DuplicateCard
-        || reward == MilestoneReward.NewPerk;
-
-    /// <summary>
-    /// The milestone can be claimed right now: reached, unclaimed, and -- only if its reward owes a pick
-    /// of its own -- with no other pick already under way. A reward that applies itself (health, attack,
-    /// hand size, a forged perk) has nothing to collide with, so it can be taken the moment it is listed,
-    /// including while the won battle's own card picks are still owed.
+    /// The milestone can be claimed right now: reached, unclaimed, and -- only if its bonus owes a pick
+    /// of its own (<see cref="BonusSO.OwesPick"/>) -- with no other pick already under way: they all run
+    /// through the same <see cref="PendingPicks"/> session, and starting a second would throw away the
+    /// options of the first. A bonus that applies itself (health, attack, hand size, a forged perk) has
+    /// nothing to collide with, so it can be taken the moment it is listed, including while the won
+    /// battle's own card picks are still owed.
     /// </summary>
     public static bool CanClaim(int index)
     {
@@ -670,7 +716,7 @@ public static class GauntletRun
         var milestone = _milestones[index];
         if (!IsClaimable(milestone)) return false;
 
-        return !RewardOwesPick(milestone.Reward) || (PendingPicks == 0 && !PendingPerkPick);
+        return !milestone.Bonus.OwesPick || (PendingPicks == 0 && !PendingPerkPick);
     }
 
     /// <summary>
@@ -687,20 +733,21 @@ public static class GauntletRun
         LastRewardMessage = null;
         _pickingBattleCards = false;
 
-        switch (milestone.Reward)
+        var bonus = milestone.Bonus;
+        switch (bonus.effect)
         {
-            case MilestoneReward.UpgradedCards:
+            case BonusEffect.UpgradedCards:
                 PickingUpgraded = true;
-                PendingPicks = PicksThisStep = Config.milestoneUpgradedPicks;
+                PendingPicks = PicksThisStep = Mathf.Max(1, bonus.amount);
                 _cardOptions = MilestoneCardOptions(index);
                 ActiveMilestone = index;
                 break;
 
-            case MilestoneReward.DuplicateCard:
+            case BonusEffect.DuplicateCard:
                 var options = MilestoneCardOptions(index);
                 if (options == null || options.Count == 0)
                 {
-                    LastRewardMessage = Catalog.Unavailable(MilestoneReward.DuplicateCard);
+                    LastRewardMessage = bonus.Unavailable;
                     break;
                 }
                 PickingDuplicate = true;
@@ -709,11 +756,11 @@ public static class GauntletRun
                 ActiveMilestone = index;
                 break;
 
-            case MilestoneReward.NewPerk:
+            case BonusEffect.NewPerk:
                 var perks = MilestonePerkOptions(index);
                 if (perks.Count == 0)
                 {
-                    LastRewardMessage = Catalog.Unavailable(MilestoneReward.NewPerk);
+                    LastRewardMessage = bonus.Unavailable;
                     break;
                 }
                 _perkOptions = perks;
@@ -721,34 +768,8 @@ public static class GauntletRun
                 ActiveMilestone = index;
                 break;
 
-            case MilestoneReward.ForgePerk:
-                var forged = ForgeRandomPlayerPassive();
-                LastRewardMessage = forged != null
-                    ? Catalog.Acquired(MilestoneReward.ForgePerk, 0, forged.passiveName)
-                    : Catalog.Unavailable(MilestoneReward.ForgePerk);
-                break;
-
-            case MilestoneReward.BonusHealth:
-                int health = Config.milestoneBonusHealth;
-                if (_snapshot != null)
-                {
-                    _snapshot.maxHealth += health;
-                    _snapshot.health += health;
-                }
-                LastRewardMessage = Catalog.Acquired(MilestoneReward.BonusHealth, health);
-                break;
-
-            case MilestoneReward.BonusAttack:
-                int attack = Config.milestoneBonusAttack;
-                if (_snapshot != null) _snapshot.attack += attack;
-                _rewardAttack += attack;
-                LastRewardMessage = Catalog.Acquired(MilestoneReward.BonusAttack, attack);
-                break;
-
-            case MilestoneReward.BiggerHand:
-                int cards = Config.milestoneExtraStartingCards;
-                _playerExtraStartingCards += cards;
-                LastRewardMessage = Catalog.Acquired(MilestoneReward.BiggerHand, cards);
+            default:
+                LastRewardMessage = ApplyInstantBonus(bonus);
                 break;
         }
         Persist();
@@ -756,8 +777,184 @@ public static class GauntletRun
     }
 
     /// <summary>
-    /// The first pick an Upgraded Cards milestone offers, or the deck cards a Duplicate milestone offers;
-    /// null for any other milestone.
+    /// The player's bonuses that apply on the spot rather than owing a pick: the milestone track's and the
+    /// shop's alike. Returns what the bonus did, as it words it (empty if it has no line for that); null
+    /// for any other bonus.
+    /// </summary>
+    private static string ApplyInstantBonus(BonusSO bonus)
+    {
+        if (bonus == null) return null;
+
+        switch (bonus.effect)
+        {
+            case BonusEffect.ForgePerk:
+                var forged = ForgeRandomPlayerPassive();
+                return forged != null ? bonus.Acquired(forged.passiveName) : bonus.Unavailable;
+
+            case BonusEffect.BonusHealth:
+                if (_snapshot != null)
+                {
+                    _snapshot.maxHealth += bonus.amount;
+                    _snapshot.health += bonus.amount;
+                }
+                return bonus.Acquired();
+
+            case BonusEffect.BonusAttack:
+                if (_snapshot != null) _snapshot.attack += bonus.amount;
+                _rewardAttack += bonus.amount;
+                return bonus.Acquired();
+
+            case BonusEffect.BiggerHand:
+                _playerExtraStartingCards += bonus.amount;
+                return bonus.Acquired();
+
+            default:
+                return null;
+        }
+    }
+
+    // ---------------------------------------------------------------- Coins
+
+    /// <summary>Banks the coins the battle just won owes. Idempotent: whoever gets there first collects them.</summary>
+    public static int CollectCoins()
+    {
+        if (!IsActive || CoinsOwed <= 0) return 0;
+
+        int collected = CoinsOwed;
+        CoinsOwed = 0;
+        Coins += collected;
+        Persist();
+        CoinsChanged?.Invoke(Coins);
+        return collected;
+    }
+
+    /// <summary>What a won battle pays: its kills' mana at the configured rate, plus the encounter's win bonus.</summary>
+    private static int CoinsForWin(int encounterIndex, MatchStats stats)
+    {
+        int kills = stats != null ? Mathf.Max(0, stats.enemyManaKilled) * Config.coinsPerKilledMana : 0;
+        int win = encounterIndex >= 0 && encounterIndex < Config.encounters.Count
+            ? Config.encounters[encounterIndex].winCoins
+            : 0;
+        return GauntletConfigSO.EvenCoins(kills + win);
+    }
+
+    // ---------------------------------------------------------------- Shop
+
+    /// <summary>
+    /// The shop tab opens once <see cref="GauntletConfigSO.shopUnlockAfterWins"/> battles are won, for as
+    /// long as the run still has a battle to fight.
+    /// </summary>
+    public static bool ShopUnlocked =>
+        IsActive && Config != null && Hero != null && Outcome == RunOutcome.InProgress
+        && EncounterIndex >= Config.shopUnlockAfterWins;
+
+    /// <summary>Battles still to win before the shop opens; 0 once it is open (or outside a run).</summary>
+    public static int WinsUntilShop =>
+        IsActive && Config != null ? Mathf.Max(0, Config.shopUnlockAfterWins - EncounterIndex) : 0;
+
+    /// <summary>
+    /// The shop's stock for this visit, rolled the first time it is asked for. Empty while locked.
+    /// <paramref name="bonusSlots"/> is how many bonuses the shelf has room for (the shop panel's
+    /// authored slots); it only matters when the stock is rolled, a stocked shelf keeps what it has.
+    /// </summary>
+    public static IReadOnlyList<ShopItem> GetShopItems(int bonusSlots)
+    {
+        if (!ShopUnlocked) return System.Array.Empty<ShopItem>();
+        if (_shopItems == null) RollShopStock(bonusSlots);
+        return _shopItems;
+    }
+
+    /// <summary>
+    /// Stocks the shelf: <paramref name="bonusSlots"/> distinct bonuses the hero can
+    /// use (<see cref="GauntletConfigSO.shopBonuses"/>), then <see cref="GauntletConfigSO.shopCardCount"/> random base cards and
+    /// <see cref="GauntletConfigSO.shopUpgradedCardCount"/> upgraded ones, of which
+    /// <see cref="GauntletConfigSO.shopSaleCount"/> are put on sale. Every won battle drops the old
+    /// stock (<see cref="OnBattleWon"/>), so each visit gets a fresh shelf.
+    /// </summary>
+    private static void RollShopStock(int bonusSlots)
+    {
+        _shopItems = new List<ShopItem>();
+
+        var bonuses = new List<BonusSO>();
+        foreach (var bonus in Config.shopBonuses)
+            if (CanSellBonus(bonus) && !bonuses.Contains(bonus))
+                bonuses.Add(bonus);
+        foreach (var bonus in TakeRandom(bonuses, Mathf.Max(0, bonusSlots), distinct: true))
+            _shopItems.Add(ShopItem.ForBonus(bonus, Config.BonusPrice(bonus)));
+
+        var cards = new List<CardSO>();
+        cards.AddRange(TakeRandom(ShopCardPool(upgraded: false), Config.shopCardCount, distinct: true));
+        cards.AddRange(TakeRandom(ShopCardPool(upgraded: true), Config.shopUpgradedCardCount, distinct: true));
+
+        var indices = new List<int>();
+        for (int i = 0; i < cards.Count; i++) indices.Add(i);
+        var onSale = new HashSet<int>(TakeRandom(indices, Config.shopSaleCount, distinct: true));
+
+        for (int i = 0; i < cards.Count; i++)
+        {
+            int price = Config.CardPrice(cards[i]);
+            _shopItems.Add(onSale.Contains(i)
+                ? ShopItem.ForCard(cards[i], Config.SalePrice(price), price)
+                : ShopItem.ForCard(cards[i], price));
+        }
+
+        Persist();
+    }
+
+    /// <summary>Cards the shop can stock: base or upgraded, minus the deck's unless duplicates are allowed.</summary>
+    private static List<CardSO> ShopCardPool(bool upgraded)
+    {
+        var cards = upgraded ? UpgradedCardPool() : BaseCardPool();
+        if (!Config.allowDuplicates) cards.RemoveAll(c => _deck.Contains(c));
+        return cards;
+    }
+
+    /// <summary>Only bonuses that apply on the spot, and can do something for this hero, are sold.</summary>
+    private static bool CanSellBonus(BonusSO bonus) =>
+        bonus != null && !bonus.OwesPick && CanOfferBonus(bonus);
+
+    public static bool CanAfford(ShopItem item) => item != null && Coins >= item.Price;
+
+    public static bool CanBuy(ShopItem item) =>
+        ShopUnlocked && item != null && !item.Sold && CanAfford(item)
+        && _shopItems != null && _shopItems.Contains(item);
+
+    /// <summary>
+    /// Spends the coins and hands the item over. Returns what it did ("+3 Max Health", the card's name),
+    /// or null when it could not be bought.
+    /// </summary>
+    public static string BuyShopItem(ShopItem item)
+    {
+        if (!CanBuy(item)) return null;
+
+        string did;
+        switch (item.Kind)
+        {
+            case ShopItemKind.Card:
+                _deck.Add(item.Card);
+                did = item.Card.cardName;
+                break;
+
+            case ShopItemKind.Bonus:
+                did = ApplyInstantBonus(item.Bonus);
+                _shopBonuses.Add(item.Bonus);
+                break;
+
+            default:
+                return null;
+        }
+
+        item.Sold = true;
+        Coins -= item.Price;
+        Persist();
+        CoinsChanged?.Invoke(Coins);
+        ShopChanged?.Invoke();
+        return string.IsNullOrEmpty(did) ? item.Name : did;
+    }
+
+    /// <summary>
+    /// The first pick an Upgraded Cards milestone offers, or the deck cards a Duplicate Card milestone
+    /// offers; null for any other milestone.
     /// </summary>
     public static List<CardSO> MilestoneCardOptions(int index)
     {
@@ -766,10 +963,12 @@ public static class GauntletRun
         var milestone = _milestones[index];
         if (milestone.cardOptions != null) return milestone.cardOptions;
 
-        switch (milestone.Reward)
+        if (milestone.Bonus == null) return null;
+
+        switch (milestone.Bonus.effect)
         {
-            case MilestoneReward.UpgradedCards: milestone.cardOptions = RollCardOptions(upgraded: true); break;
-            case MilestoneReward.DuplicateCard: milestone.cardOptions = RollDuplicateOptions(); break;
+            case BonusEffect.UpgradedCards: milestone.cardOptions = RollCardOptions(upgraded: true); break;
+            case BonusEffect.DuplicateCard: milestone.cardOptions = RollDuplicateOptions(milestone.Bonus.amount); break;
             default: return null;
         }
         Persist();
@@ -782,11 +981,11 @@ public static class GauntletRun
         if (index < 0 || index >= _milestones.Count) return null;
 
         var milestone = _milestones[index];
-        if (milestone.Reward != MilestoneReward.NewPerk) return null;
+        if (milestone.Bonus == null || milestone.Bonus.effect != BonusEffect.NewPerk) return null;
 
         if (milestone.perkOptions == null)
         {
-            milestone.perkOptions = TakeRandom(PlayerPerkPool(), Config.perkChoiceCount, distinct: true);
+            milestone.perkOptions = TakeRandom(PlayerPerkPool(), Mathf.Max(1, milestone.Bonus.amount), distinct: true);
             Persist();
         }
         return milestone.perkOptions;
@@ -818,31 +1017,40 @@ public static class GauntletRun
         }
     }
 
-    /// <summary>Player-facing name of a milestone reward, as the catalog words it.</summary>
-    public static string MilestoneRewardName(MilestoneReward reward) =>
-        Catalog.Name(reward, Tuning.RewardAmount(reward));
+    /// <summary>Player-facing name of a bonus. Null is a milestone with nothing on it.</summary>
+    public static string BonusName(BonusSO bonus) => bonus != null ? bonus.DisplayName : BonusSO.NoBonusName;
 
-    /// <summary>What a milestone reward does, for its preview.</summary>
-    public static string MilestoneRewardDescription(MilestoneReward reward) =>
-        Catalog.Description(reward, Tuning.RewardAmount(reward));
+    /// <summary>
+    /// What a bonus does, with its amount filled in -- and, for an enemy's Starting Minion, the minion the
+    /// next enemy was rolled.
+    /// </summary>
+    public static string BonusDescription(BonusSO bonus)
+    {
+        if (bonus == null) return BonusSO.NoBonusDescription;
+        if (bonus.effect != BonusEffect.StartingMinion) return bonus.Description();
+
+        return bonus.Description(_enemyStartingMinion != null
+            ? _enemyStartingMinion.cardName
+            : $"a {bonus.amount}-mana minion");
+    }
 
     /// <summary>
     /// Builds this run's track: <see cref="GauntletConfigSO.milestoneCount"/> milestones, one every
-    /// <see cref="GauntletConfigSO.milestoneXpStep"/> XP, each rolled a reward from the random pool, then
+    /// <see cref="GauntletConfigSO.milestoneXpStep"/> XP, each rolled a bonus from the random pool, then
     /// the final milestone at <see cref="GauntletConfigSO.finalMilestoneXp"/>, rolled from the final pool.
-    /// Each pooled reward comes up once before any repeats; rewards that can't apply to the hero are left out.
+    /// Each pooled bonus comes up once before any repeats; bonuses that can't apply to the hero are left out.
     /// </summary>
     private static void RollMilestones()
     {
         _milestones.Clear();
 
-        var random = OfferableRewards(Config.randomRewardPool);
+        var random = OfferableBonuses(Config.randomBonusPool);
 
         int next = 0;
         int step = Mathf.Max(1, Config.milestoneXpStep);
         for (int i = 1; i <= Config.milestoneCount; i++)
         {
-            var reward = MilestoneReward.None;
+            BonusSO bonus = null;
             if (random.Count > 0)
             {
                 if (next >= random.Count)
@@ -850,35 +1058,39 @@ public static class GauntletRun
                     Shuffle(random);
                     next = 0;
                 }
-                reward = random[next++];
+                bonus = random[next++];
             }
-            _milestones.Add(new MilestoneState(i * step, reward));
+            _milestones.Add(new MilestoneState(i * step, bonus));
         }
 
         if (Config.finalMilestoneXp > 0)
         {
-            var final = OfferableRewards(Config.finalRewardPool);
-            _milestones.Add(new MilestoneState(Config.finalMilestoneXp, final.Count > 0 ? final[0] : MilestoneReward.None));
+            var final = OfferableBonuses(Config.finalBonusPool);
+            _milestones.Add(new MilestoneState(Config.finalMilestoneXp, final.Count > 0 ? final[0] : null));
         }
     }
 
-    /// <summary>The pool's distinct rewards that can apply to the hero, shuffled.</summary>
-    private static List<MilestoneReward> OfferableRewards(List<MilestoneReward> pool)
+    /// <summary>The pool's distinct bonuses that can apply to the hero, shuffled.</summary>
+    private static List<BonusSO> OfferableBonuses(List<BonusSO> pool)
     {
-        var rewards = new List<MilestoneReward>();
-        foreach (var reward in pool)
-            if (!rewards.Contains(reward) && CanOfferReward(reward))
-                rewards.Add(reward);
-        Shuffle(rewards);
-        return rewards;
+        var bonuses = new List<BonusSO>();
+        if (pool != null)
+            foreach (var bonus in pool)
+                if (!bonuses.Contains(bonus) && CanOfferBonus(bonus))
+                    bonuses.Add(bonus);
+        Shuffle(bonuses);
+        return bonuses;
     }
 
-    private static bool CanOfferReward(MilestoneReward reward)
+    /// <summary>The player's hero can hold the bonus, and it would do something for it right now.</summary>
+    private static bool CanOfferBonus(BonusSO bonus)
     {
-        switch (reward)
+        if (bonus == null || !bonus.ForPlayer) return false;
+
+        switch (bonus.effect)
         {
-            case MilestoneReward.ForgePerk: return _playerOwnPassives.Exists(p => p.forgedVersion != null);
-            case MilestoneReward.NewPerk: return PlayerPerkPool().Count > 0;
+            case BonusEffect.ForgePerk: return _playerOwnPassives.Exists(p => p.forgedVersion != null);
+            case BonusEffect.NewPerk: return PlayerPerkPool().Count > 0;
             default: return true;
         }
     }
@@ -953,7 +1165,7 @@ public static class GauntletRun
     {
         var roll = new EnemyRoll { hero = _enemyHero, startingMinion = _enemyStartingMinion, weather = _enemyWeather };
         roll.deck.AddRange(_enemyDeck);
-        roll.blessings.AddRange(_enemyBlessings);
+        roll.bonuses.AddRange(_enemyBonuses);
         roll.ownPassives.AddRange(_enemyOwnPassives);
         roll.extraPassives.AddRange(_enemyExtraPassives);
         return roll;
@@ -968,14 +1180,14 @@ public static class GauntletRun
         _enemyStartingMinion = roll.startingMinion;
         _enemyWeather = roll.weather;
         _enemyDeck.AddRange(roll.deck);
-        _enemyBlessings.AddRange(roll.blessings);
+        _enemyBonuses.AddRange(roll.bonuses);
         _enemyOwnPassives.AddRange(roll.ownPassives);
         _enemyExtraPassives.AddRange(roll.extraPassives);
     }
 
     /// <summary>
-    /// Rolls one encounter's enemy into the live enemy fields: random hero, its blessings, then the deck,
-    /// passives and starting minion those blessings call for.
+    /// Rolls one encounter's enemy into the live enemy fields: random hero, its bonuses, then the deck,
+    /// passives and starting minion those bonuses call for.
     /// </summary>
     private static void RollEnemy(GauntletConfigSO.Encounter encounter)
     {
@@ -990,21 +1202,24 @@ public static class GauntletRun
             foreach (var passive in _enemyHero.passives)
                 if (passive != null && !_enemyOwnPassives.Contains(passive)) _enemyOwnPassives.Add(passive);
 
-        _enemyBlessings.AddRange(RollBlessings(encounter.enemyBlessings));
+        _enemyBonuses.AddRange(RollEnemyBonuses(encounter.enemyBonuses));
 
-        if (HasEnemyBlessing(GauntletBlessing.ForgedPassive)) ForgeRandomOwnPassive();
+        foreach (var bonus in _enemyBonuses)
+            if (bonus.effect == BonusEffect.ForgePerk) ForgeRandomOwnPassive();
 
-        int extraPassives = _enemyBlessings.FindAll(b => b == GauntletBlessing.ExtraPassive).Count;
+        int extraPassives = _enemyBonuses.FindAll(b => b.effect == BonusEffect.ExtraPassive).Count;
         if (extraPassives > 0) _enemyExtraPassives.AddRange(RollExtraPassives(extraPassives));
 
-        if (HasEnemyBlessing(GauntletBlessing.StartingMinion))
+        var vanguard = EnemyBonus(BonusEffect.StartingMinion);
+        if (vanguard != null)
         {
-            var minions = BaseCardPool().FindAll(c => c.cost == Config.startingMinionCost && c.health > 0);
+            var minions = BaseCardPool().FindAll(c => c.cost == vanguard.amount && c.health > 0);
             _enemyStartingMinion = minions.Count > 0 ? minions[Rng.Range(0, minions.Count)] : null;
         }
 
-        _enemyDeck.AddRange(HasEnemyBlessing(GauntletBlessing.UpgradedDeck)
-            ? GenerateEnemyDeck(Config.upgradedDeckSize, UpgradedCardPool(), UpgradedManaCurve, UpgradedManaCurveSize, allowDuplicates: true)
+        var upgradedDeck = EnemyBonus(BonusEffect.UpgradedDeck);
+        _enemyDeck.AddRange(upgradedDeck != null
+            ? GenerateEnemyDeck(Mathf.Max(1, upgradedDeck.amount), UpgradedCardPool(), UpgradedManaCurve, UpgradedManaCurveSize, allowDuplicates: true)
             : GenerateEnemyDeck(encounter.enemyDeckSize, BaseCardPool(), DeckSO.ManaCurve, 10, allowDuplicates: false));
 
         // Rolled last so adding weather left every earlier roll of the stream where it was.
@@ -1012,37 +1227,41 @@ public static class GauntletRun
         _enemyWeather = weathers.Count > 0 ? weathers[Rng.Range(0, weathers.Count)] : null;
     }
 
-    // ---------------------------------------------------------------- Blessings
+    // ---------------------------------------------------------------- Enemy bonuses
 
     /// <summary>
-    /// <paramref name="count"/> distinct blessings from the pool, except that Extra Passive can come up
-    /// to <see cref="GauntletConfigSO.extraPassiveMaxStacks"/> times. Blessings that would do nothing on
-    /// the rolled enemy (Forged Passive on a hero with nothing to forge) are left out.
+    /// <paramref name="count"/> distinct bonuses from <see cref="GauntletConfigSO.enemyBonusPool"/>, except
+    /// that an Extra Passive can come up to <see cref="GauntletConfigSO.extraPassiveMaxStacks"/> times.
+    /// Bonuses that would do nothing on the rolled enemy (Forge Perk on a hero with nothing to forge) are
+    /// left out.
     /// </summary>
-    private static List<GauntletBlessing> RollBlessings(int count)
+    private static List<BonusSO> RollEnemyBonuses(int count)
     {
-        var bag = new List<GauntletBlessing>();
-        foreach (var blessing in Config.blessingPool)
+        var bag = new List<BonusSO>();
+        foreach (var bonus in Config.enemyBonusPool)
         {
-            if (bag.Contains(blessing) || !CanBless(blessing)) continue;
+            if (bag.Contains(bonus) || !CanRollEnemyBonus(bonus)) continue;
 
-            int copies = blessing == GauntletBlessing.ExtraPassive ? Config.extraPassiveMaxStacks : 1;
-            for (int i = 0; i < copies; i++) bag.Add(blessing);
+            int copies = bonus.effect == BonusEffect.ExtraPassive ? Config.extraPassiveMaxStacks : 1;
+            for (int i = 0; i < copies; i++) bag.Add(bonus);
         }
 
         return TakeRandom(bag, count, distinct: true);
     }
 
-    private static bool CanBless(GauntletBlessing blessing)
+    /// <summary>An enemy can hold the bonus, and it would do something for the one being rolled.</summary>
+    private static bool CanRollEnemyBonus(BonusSO bonus)
     {
-        switch (blessing)
+        if (bonus == null || !bonus.ForEnemy) return false;
+
+        switch (bonus.effect)
         {
-            case GauntletBlessing.ForgedPassive:
+            case BonusEffect.ForgePerk:
                 return _enemyOwnPassives.Exists(p => p.forgedVersion != null);
-            case GauntletBlessing.ExtraPassive:
+            case BonusEffect.ExtraPassive:
                 return ExtraPassivePool().Count > 0;
-            case GauntletBlessing.StartingMinion:
-                return BaseCardPool().Exists(c => c.cost == Config.startingMinionCost && c.health > 0);
+            case BonusEffect.StartingMinion:
+                return BaseCardPool().Exists(c => c.cost == bonus.amount && c.health > 0);
             default:
                 return true;
         }
@@ -1079,7 +1298,7 @@ public static class GauntletRun
 
     /// <summary>
     /// The passives a side's hero plays with in place of its HeroSO's own list, or null to keep that
-    /// list: one of them may be forged (the enemy's Forged Passive blessing, the player's Forge Perk).
+    /// list: one of them may be forged (a Forge Perk bonus, on either side).
     /// </summary>
     public static IReadOnlyList<HeroPassiveSO> OwnPassivesFor(SelectionSide side)
     {
@@ -1089,7 +1308,7 @@ public static class GauntletRun
     }
 
     /// <summary>
-    /// The extra passives a side plays with this battle (the enemy's Extra Passive blessings, the
+    /// The extra passives a side plays with this battle (the enemy's Extra Passive bonuses, the
     /// player's drafted perks), or null for none.
     /// </summary>
     public static IReadOnlyList<HeroPassiveSO> ExtraPassivesFor(SelectionSide side)
@@ -1102,16 +1321,20 @@ public static class GauntletRun
     /// <summary>A side's max mana on its first turn: <paramref name="standard"/>, or more with Starting Mana.</summary>
     public static int StartingManaFor(SelectionSide side, int standard)
     {
-        if (!IsActive || side != SelectionSide.Opponent || !HasEnemyBlessing(GauntletBlessing.StartingMana)) return standard;
-        return Mathf.Max(standard, Config.blessedStartingMana);
+        if (!IsActive || side != SelectionSide.Opponent) return standard;
+
+        int mana = standard;
+        foreach (var bonus in _enemyBonuses)
+            if (bonus != null && bonus.effect == BonusEffect.StartingMana) mana = Mathf.Max(mana, bonus.amount);
+        return mana;
     }
 
-    /// <summary>Cards a side draws on top of the normal starting hand (the Bigger Hand blessing or milestones).</summary>
+    /// <summary>Cards a side draws on top of the normal starting hand (its Bigger Hand bonuses).</summary>
     public static int ExtraStartingCardsFor(SelectionSide side)
     {
         if (!IsActive) return 0;
         if (side == SelectionSide.Player) return _playerExtraStartingCards;
-        return HasEnemyBlessing(GauntletBlessing.BiggerHand) ? Config.extraStartingCards : 0;
+        return TotalAmount(_enemyBonuses, BonusEffect.BiggerHand);
     }
 
     /// <summary>
@@ -1131,52 +1354,6 @@ public static class GauntletRun
         if (free.Count == 0) return;
 
         GameManager.Instance.SummonMinion(_enemyStartingMinion, free[Random.Range(0, free.Count)].position, enemy);
-    }
-
-    /// <summary>Player-facing name of a blessing.</summary>
-    public static string BlessingName(GauntletBlessing blessing)
-    {
-        switch (blessing)
-        {
-            case GauntletBlessing.StrongerMinions: return "Stronger Minions";
-            case GauntletBlessing.UpgradedDeck: return "Upgraded Deck";
-            case GauntletBlessing.ExtraPassive: return "Extra Passive";
-            case GauntletBlessing.BonusHealth: return "Bonus Health";
-            case GauntletBlessing.StartingMinion: return "Vanguard";
-            case GauntletBlessing.BiggerHand: return "Bigger Hand";
-            case GauntletBlessing.StartingMana: return "Head Start";
-            case GauntletBlessing.ForgedPassive: return "Forged Passive";
-            default: return blessing.ToString();
-        }
-    }
-
-    /// <summary>What a blessing does, with the config's numbers (and the rolled minion) filled in.</summary>
-    public static string BlessingDescription(GauntletBlessing blessing)
-    {
-        var c = Config;
-        switch (blessing)
-        {
-            case GauntletBlessing.StrongerMinions:
-                return $"Its first {c.strongerMinionsCount} minions get +{c.strongerMinionsBonus}/+{c.strongerMinionsBonus}";
-            case GauntletBlessing.UpgradedDeck:
-                return $"Its deck is {c.upgradedDeckSize} upgraded cards";
-            case GauntletBlessing.ExtraPassive:
-                return "Its hero has a random extra passive";
-            case GauntletBlessing.BonusHealth:
-                return $"Its hero has +{c.bonusHealth} health";
-            case GauntletBlessing.StartingMinion:
-                return _enemyStartingMinion != null
-                    ? $"It starts with {_enemyStartingMinion.cardName} on the board"
-                    : $"It starts with a {c.startingMinionCost}-mana minion on the board";
-            case GauntletBlessing.BiggerHand:
-                return $"Its starting hand has {c.extraStartingCards} extra cards";
-            case GauntletBlessing.StartingMana:
-                return $"It starts at {c.blessedStartingMana} mana";
-            case GauntletBlessing.ForgedPassive:
-                return "Its hero's passive is forged";
-            default:
-                return string.Empty;
-        }
     }
 
     /// <summary>The hero a side plays with this battle, or null to leave the saved selection alone.</summary>
@@ -1225,9 +1402,11 @@ public static class GauntletRun
 
         if (hero.view != null) hero.view.UpdateViewWithoutStatFlash(hero.modal);
 
-        if (HasEnemyBlessing(GauntletBlessing.StrongerMinions))
+        var stronger = EnemyBonus(BonusEffect.StrongerMinions);
+        if (stronger != null && stronger.count > 0)
         {
-            _strongerMinionsLeft = Config.strongerMinionsCount;
+            _strongerMinionsLeft = stronger.count;
+            _strongerMinionsBonus = stronger.amount;
             GameManager.OnMinionSummoned += BuffEnemySummon;
         }
     }
@@ -1244,7 +1423,7 @@ public static class GauntletRun
         var game = GameManager.Instance;
         if (!IsActive || game == null || minion == null || minion.modal == null || minion.owner != game.opponent) return;
 
-        int bonus = Config.strongerMinionsBonus;
+        int bonus = _strongerMinionsBonus;
         minion.modal.attack += bonus;
         minion.modal.health += bonus;
         minion.modal.defHealth += bonus;
@@ -1310,7 +1489,19 @@ public static class GauntletRun
             GrantBattleReward();
         }
 
+        // A new visit to the shop gets a new shelf.
+        _shopItems = null;
+
         RecordBattle(won: true, fought, baseXp, BattleCardsOwed);
+
+        // Coins are only worth paying while there is a shop left to spend them in.
+        if (Outcome == RunOutcome.InProgress)
+        {
+            CoinsOwed = CoinsForWin(fought, _results != null ? _results.stats : null);
+            if (_results != null) _results.coinsAtWin = CoinsOwed;
+            if (_battles.Count > 0) _battles[_battles.Count - 1].coinsGained = CoinsOwed;
+            Persist();
+        }
     }
 
     /// <summary>
@@ -1334,8 +1525,8 @@ public static class GauntletRun
             endedUtcTicks = System.DateTime.UtcNow.Ticks,
             stats = stats,
         };
-        foreach (var blessing in enemy != null ? enemy.blessings : _enemyBlessings)
-            record.enemyBlessings.Add(blessing.ToString());
+        foreach (var bonus in enemy != null ? enemy.bonuses : _enemyBonuses)
+            record.enemyBonuses.Add(BonusKey(bonus));
         _battles.Add(record);
         _currentBattleRestarts = 0;
 
@@ -1404,6 +1595,7 @@ public static class GauntletRun
     public static void LeaveBattle()
     {
         CollectScore();
+        CollectCoins();
 
         // Off the end-of-match screen: a resume from here on comes back to the Draft scene.
         if (IsActive)
@@ -1430,6 +1622,7 @@ public static class GauntletRun
     public static void FightNextBattle()
     {
         CollectScore();
+        CollectCoins();
 
         if (!IsActive || Outcome != RunOutcome.InProgress)
         {
@@ -1495,6 +1688,8 @@ public static class GauntletRun
 
     private static string PassiveKey(HeroPassiveSO passive) => passive != null ? passive.name : null;
 
+    private static string BonusKey(BonusSO bonus) => bonus != null ? bonus.name : null;
+
     private static List<string> CardKeys(IEnumerable<CardSO> cards)
     {
         var keys = new List<string>();
@@ -1551,6 +1746,9 @@ public static class GauntletRun
             rewardAttack = _rewardAttack,
             playerExtraStartingCards = _playerExtraStartingCards,
 
+            coins = Coins,
+            coinsOwed = CoinsOwed,
+
             hasSnapshot = _snapshot != null,
             hasResults = _results != null,
             results = _results ?? new ResultsSave(),
@@ -1565,7 +1763,7 @@ public static class GauntletRun
             data.milestones.Add(new MilestoneSave
             {
                 xp = milestone.Xp,
-                reward = milestone.Reward.ToString(),
+                bonus = BonusKey(milestone.Bonus),
                 claimed = milestone.Claimed,
                 hasCardOptions = milestone.cardOptions != null,
                 cardOptions = CardKeys(milestone.cardOptions),
@@ -1595,17 +1793,30 @@ public static class GauntletRun
                 startingMinion = CardKey(enemy.startingMinion),
                 weather = enemy.weather != null ? enemy.weather.name : null,
             };
-            foreach (var blessing in enemy.blessings) save.blessings.Add(blessing.ToString());
+            foreach (var bonus in enemy.bonuses) save.bonuses.Add(BonusKey(bonus));
             data.enemies.Add(save);
         }
+
+        if (_shopItems != null)
+            foreach (var item in _shopItems)
+                data.shopItems.Add(new ShopItemSave
+                {
+                    kind = item.Kind.ToString(),
+                    bonus = BonusKey(item.Bonus),
+                    card = CardKey(item.Card),
+                    price = item.Price,
+                    fullPrice = item.FullPrice,
+                    sold = item.Sold,
+                });
+        foreach (var bonus in _shopBonuses) data.shopBonuses.Add(BonusKey(bonus));
 
         data.battles.AddRange(_battles);
         return data;
     }
 
     /// <summary>
-    /// Thrown while reading a save back when something in it no longer resolves -- a card, hero or
-    /// passive since renamed or removed, an enum value that is gone. The save is then discarded whole:
+    /// Thrown while reading a save back when something in it no longer resolves -- a card, hero,
+    /// passive or bonus since renamed or removed, an enum value that is gone. The save is then discarded whole:
     /// a run with a hole in it is worse than a fresh one.
     /// </summary>
     private class SaveMismatchException : System.Exception
@@ -1669,6 +1880,23 @@ public static class GauntletRun
             return passive;
         }
 
+        // Null for a milestone with nothing on it; a named bonus that is gone is a mismatch.
+        BonusSO Bonus(string key)
+        {
+            if (string.IsNullOrEmpty(key)) return null;
+            var bonus = Config.FindBonus(key);
+            if (bonus == null) throw new SaveMismatchException($"unknown bonus '{key}'");
+            return bonus;
+        }
+
+        // Where the save can only mean a bonus: a shop item, a bought bonus, an enemy's.
+        BonusSO Required(string key)
+        {
+            var bonus = Bonus(key);
+            if (bonus == null) throw new SaveMismatchException("a bonus with no name");
+            return bonus;
+        }
+
         void Cards(List<string> keys, List<CardSO> into)
         {
             foreach (var key in keys) into.Add(Card(key));
@@ -1723,7 +1951,7 @@ public static class GauntletRun
 
         foreach (var save in data.milestones)
         {
-            var milestone = new MilestoneState(save.xp, Enum<MilestoneReward>(save.reward)) { Claimed = save.claimed };
+            var milestone = new MilestoneState(save.xp, Bonus(save.bonus)) { Claimed = save.claimed };
             if (save.hasCardOptions) Cards(save.cardOptions, milestone.cardOptions = new List<CardSO>());
             if (save.hasPerkOptions) Passives(save.perkOptions, milestone.perkOptions = new List<HeroPassiveSO>());
             _milestones.Add(milestone);
@@ -1733,6 +1961,23 @@ public static class GauntletRun
         Passives(data.playerExtraPassives, _playerExtraPassives);
         _rewardAttack = data.rewardAttack;
         _playerExtraStartingCards = data.playerExtraStartingCards;
+
+        Coins = GauntletConfigSO.EvenCoins(data.coins);
+        CoinsOwed = GauntletConfigSO.EvenCoins(data.coinsOwed);
+        if (data.shopItems != null && data.shopItems.Count > 0)
+        {
+            _shopItems = new List<ShopItem>();
+            foreach (var save in data.shopItems)
+            {
+                var item = Enum<ShopItemKind>(save.kind) == ShopItemKind.Card
+                    ? ShopItem.ForCard(Card(save.card), GauntletConfigSO.EvenCoins(save.price), GauntletConfigSO.EvenCoins(save.fullPrice))
+                    : ShopItem.ForBonus(Required(save.bonus), GauntletConfigSO.EvenCoins(save.price), GauntletConfigSO.EvenCoins(save.fullPrice));
+                item.Sold = save.sold;
+                _shopItems.Add(item);
+            }
+        }
+        if (data.shopBonuses != null)
+            foreach (var key in data.shopBonuses) _shopBonuses.Add(Required(key));
 
         if (data.hasSnapshot)
         {
@@ -1757,7 +2002,7 @@ public static class GauntletRun
                 weather = WeatherDatabaseSO.Load().GetByName(save.weather),
             };
             Cards(save.deck, enemy.deck);
-            foreach (var blessing in save.blessings) enemy.blessings.Add(Enum<GauntletBlessing>(blessing));
+            foreach (var key in save.bonuses) enemy.bonuses.Add(Required(key));
             Passives(save.ownPassives, enemy.ownPassives);
             Passives(save.extraPassives, enemy.extraPassives);
             _enemies.Add(enemy);

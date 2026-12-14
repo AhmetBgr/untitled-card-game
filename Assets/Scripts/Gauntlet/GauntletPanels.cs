@@ -35,7 +35,7 @@ public class GauntletHeroPanelView
 
     /// <summary>
     /// Shows <paramref name="hero"/> ("???" and a random portrait when null) with the given stats.
-    /// <paramref name="passives"/> are shown in place of the hero's own when given (a blessed enemy's).
+    /// <paramref name="passives"/> are shown in place of the hero's own when given (an enemy whose bonuses changed them).
     /// </summary>
     public void Show(HeroSO hero, int health, int attack, IReadOnlyList<HeroPassiveSO> passives = null)
     {
@@ -136,55 +136,52 @@ public static class GauntletDeckList
 }
 
 /// <summary>
-/// The player's own "blessings": the run's claimed milestone rewards that still shape every battle to
-/// come, worded like an enemy's blessings and stacked the same way ("Bonus Health x2"). Shared by the
+/// The player's own bonuses: the ones claimed on the milestone track or bought in the shop that still
+/// shape every battle to come (<see cref="BonusSO.Lasting"/>), listed like an enemy's and stacked the
+/// same way ("Bonus Health x2"). Shared by the
 /// versus intro (<see cref="VersusIntro"/>), which lists them under the player's hero, and the Hero Info
 /// tab of the end-of-match panel (<see cref="GameOverHeroInfo"/>).
 /// </summary>
-public static class GauntletPlayerBlessings
+public static class GauntletPlayerBonuses
 {
-    /// <summary>Rewards that last for the rest of the run; a card pick is spent the moment it is taken.</summary>
-    public static readonly MilestoneReward[] LastingRewards =
-    {
-        MilestoneReward.BonusHealth,
-        MilestoneReward.BonusAttack,
-        MilestoneReward.BiggerHand,
-        MilestoneReward.ForgePerk,
-        MilestoneReward.NewPerk,
-    };
-
     /// <summary>
-    /// The claimed lasting rewards, each once, in the order they were first claimed, with how many
-    /// times each was claimed. Empty outside a run.
+    /// The player's lasting bonuses, each once, in the order they were first taken, with how many times
+    /// each was taken. Empty outside a run.
     /// </summary>
-    public static void Collect(List<MilestoneReward> listed, List<int> stacks)
+    public static void Collect(List<BonusSO> listed, List<int> stacks)
     {
         listed.Clear();
         stacks.Clear();
         if (!GauntletRun.IsActive) return;
 
         foreach (var milestone in GauntletRun.Milestones)
-        {
-            if (!milestone.Claimed || System.Array.IndexOf(LastingRewards, milestone.Reward) < 0) continue;
+            if (milestone.Claimed) Count(milestone.Bonus);
 
-            int at = listed.IndexOf(milestone.Reward);
+        // Bonuses bought in the shop last just as long.
+        foreach (var bonus in GauntletRun.ShopBonuses) Count(bonus);
+
+        void Count(BonusSO bonus)
+        {
+            if (bonus == null || !bonus.Lasting) return;
+
+            int at = listed.IndexOf(bonus);
             if (at >= 0) stacks[at]++;
             else
             {
-                listed.Add(milestone.Reward);
+                listed.Add(bonus);
                 stacks.Add(1);
             }
         }
     }
 
     /// <summary>
-    /// Fills <paramref name="list"/> with one row per claimed lasting reward, cloning
+    /// Fills <paramref name="list"/> with one row per lasting bonus, cloning
     /// <paramref name="prefab"/> into <paramref name="rows"/> as more are needed and hiding the spares.
     /// Returns how many rows are showing.
     /// </summary>
-    public static int Fill(RectTransform list, BlessingRow prefab, List<BlessingRow> rows)
+    public static int Fill(RectTransform list, BonusRow prefab, List<BonusRow> rows)
     {
-        var listed = new List<MilestoneReward>();
+        var listed = new List<BonusSO>();
         var stacks = new List<int>();
         Collect(listed, stacks);
 
@@ -197,9 +194,7 @@ public static class GauntletPlayerBlessings
         {
             bool used = i < listed.Count;
             rows[i].gameObject.SetActive(used);
-            if (used)
-                rows[i].Show(GauntletRun.MilestoneRewardName(listed[i]),
-                    GauntletRun.MilestoneRewardDescription(listed[i]), stacks[i]);
+            if (used) rows[i].Show(listed[i], stacks[i]);
         }
         return listed.Count;
     }
@@ -207,7 +202,7 @@ public static class GauntletPlayerBlessings
 
 /// <summary>
 /// The upcoming battle's briefing: the enemy hero as it will actually be fielded, the encounter's label
-/// and the blessings it fights with. Shared by the Draft scene's Next Match panel
+/// and the bonuses it fights with. Shared by the Draft scene's Next Match panel
 /// (<see cref="DraftController"/>) and the copy of that panel on the end-of-match review tabs
 /// (<see cref="DraftPanelTabs"/>), so both read the run the same way.
 /// </summary>
@@ -215,7 +210,7 @@ public static class GauntletNextMatch
 {
     /// <summary>
     /// Fills a Next Match panel from the run's prepared enemy. <paramref name="rulesFontSize"/> is the
-    /// panel's authored size: up to three blessings can outgrow it, so the text shrinks to fit from there.
+    /// panel's authored size: up to three bonuses can outgrow it, so the text shrinks to fit from there.
     /// </summary>
     public static void Refresh(GauntletHeroPanelView enemyHero, TextMeshProUGUI headerText,
         TextMeshProUGUI rulesText, float rulesFontSize)
@@ -240,7 +235,7 @@ public static class GauntletNextMatch
         rulesText.enableAutoSizing = true;
         rulesText.fontSizeMax = rulesFontSize;
         rulesText.fontSizeMin = rulesFontSize * 0.6f;
-        rulesText.text = BlessingRules();
+        rulesText.text = BonusRules();
     }
 
     /// <summary>
@@ -274,7 +269,7 @@ public static class GauntletNextMatch
         rulesText.enableAutoSizing = true;
         rulesText.fontSizeMax = rulesFontSize;
         rulesText.fontSizeMin = rulesFontSize * 0.6f;
-        rulesText.text = BlessingRules(enemy.Blessings) + WeatherRule(enemy.Weather);
+        rulesText.text = BonusRules(enemy.Bonuses) + WeatherRule(enemy.Weather);
     }
 
     /// <summary>How a weather is named on a fight briefing.</summary>
@@ -285,35 +280,35 @@ public static class GauntletNextMatch
         weather == null ? string.Empty : $"<color=#FFD36B>{WeatherLabel(weather)}</color>: {weather.description}\n";
 
     /// <summary>
-    /// The enemy's blessings under one header, one line each; stacked ones (Extra Passive) once, with a count.
+    /// The enemy's bonuses under one header, one line each; stacked ones (Extra Passive) once, with a count.
     /// </summary>
-    public static string BlessingRules() => BlessingRules(GauntletRun.EnemyBlessings);
+    public static string BonusRules() => BonusRules(GauntletRun.EnemyBonuses);
 
-    /// <summary>The same, for any enemy's blessings.</summary>
-    public static string BlessingRules(IReadOnlyList<GauntletBlessing> blessings)
+    /// <summary>The same, for any enemy's bonuses.</summary>
+    public static string BonusRules(IReadOnlyList<BonusSO> bonuses)
     {
         var rules = new System.Text.StringBuilder();
 
-        //if (blessings.Count > 0) rules.Append("> Enemy blessings:");
+        //if (bonuses.Count > 0) rules.Append("> Enemy bonuses:");
 
-        var listed = new List<GauntletBlessing>();
-        foreach (var blessing in blessings)
+        var listed = new List<BonusSO>();
+        foreach (var bonus in bonuses)
         {
-            if (listed.Contains(blessing)) continue;
-            listed.Add(blessing);
+            if (listed.Contains(bonus)) continue;
+            listed.Add(bonus);
 
             int stacks = 0;
-            foreach (var b in blessings) if (b == blessing) stacks++;
+            foreach (var b in bonuses) if (b == bonus) stacks++;
 
-            rules.Append($"<color=#FFD36B>{GauntletRun.BlessingName(blessing)}{(stacks > 1 ? $" x{stacks}" : "")}</color>: " +
-                         GauntletRun.BlessingDescription(blessing) + "\n");
+            rules.Append($"<color=#FFD36B>{GauntletRun.BonusName(bonus)}{(stacks > 1 ? $" x{stacks}" : "")}</color>: " +
+                         GauntletRun.BonusDescription(bonus) + "\n");
         }
 
         return rules.ToString();
     }
 
     /// <summary>A hero as an enemy would field it this battle (the encounter's health scaling).</summary>
-    /// <param name="passives">Shown in place of the hero's own passives when given (a blessed enemy's).</param>
+    /// <param name="passives">Shown in place of the hero's own passives when given (an enemy whose bonuses changed them).</param>
     public static void RefreshHero(GauntletHeroPanelView panel, HeroSO hero,
         IReadOnlyList<HeroPassiveSO> passives = null)
     {

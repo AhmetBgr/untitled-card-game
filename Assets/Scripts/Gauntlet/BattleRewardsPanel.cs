@@ -46,12 +46,16 @@ public class BattleRewardsPanel : MonoBehaviour
         /// <summary>Up only while the row can be clicked; the template's "Highlight" child, if it has one.</summary>
         public GameObject highlight;
 
-        /// <summary>Index into <see cref="GauntletRun.Milestones"/>, or -1 for the card reward.</summary>
-        public int milestone = -1;
+        /// <summary>Index into <see cref="GauntletRun.Milestones"/>, or <see cref="CardRow"/> / <see cref="CoinRow"/>.</summary>
+        public int milestone = CardRow;
 
         /// <summary>Taken: the row is inert and reads as what it gave.</summary>
         public bool taken;
     }
+
+    /// <summary>Row ids for the rows that are not milestones, as saved in <see cref="TakenRowSave.milestone"/>.</summary>
+    private const int CardRow = -1;
+    private const int CoinRow = -2;
 
     [Header("Panel")]
     [SerializeField] private TextMeshProUGUI titleText;
@@ -102,9 +106,18 @@ public class BattleRewardsPanel : MonoBehaviour
              "taking the reward slides back to Result.")]
     [SerializeField] private GameOverTabs.TabKind pickTab = GameOverTabs.TabKind.Draft;
 
+    [Header("Coin reward")]
+    [Tooltip("Icon on the coin row: what the won battle paid, its kills' mana plus the win bonus.")]
+    [SerializeField] private Sprite coinIcon;
+    [SerializeField] private Color coinIconTint = Color.white;
+    [Tooltip("The coin row while the coins are still owed; {0} is how many.")]
+    [SerializeField] private string coinRowLabel = "Collect {0} Coins";
+    [Tooltip("The coin row once collected; {0} is how many.")]
+    [SerializeField] private string coinRowTakenLabel = "+{0} Coins";
+
     [Header("Milestone rewards")]
-    [Tooltip("Icon on a milestone row whose reward has none of its own in the catalog " +
-             "(MilestoneRewardCatalogSO). A perk option shows the passive's own icon instead.")]
+    [Tooltip("Icon on a milestone row whose bonus (BonusSO) has none of its own. A perk option shows the " +
+             "passive's own icon instead.")]
     [SerializeField] private Sprite milestoneIcon;
     [Tooltip("Tint for that shared icon: the track's own 'reached' gold, so a milestone row reads as one. " +
              "A reward with its own icon brings its own tint with it.")]
@@ -196,7 +209,7 @@ public class BattleRewardsPanel : MonoBehaviour
     /// </summary>
     public static bool HasRewards =>
         GauntletRun.IsActive && GauntletRun.Outcome == GauntletRun.RunOutcome.InProgress
-        && (GauntletRun.PendingBattleReward || GauntletRun.HasUnclaimedMilestone);
+        && (GauntletRun.PendingBattleReward || GauntletRun.CoinsOwed > 0 || GauntletRun.HasUnclaimedMilestone);
 
     void Start()
     {
@@ -287,23 +300,50 @@ public class BattleRewardsPanel : MonoBehaviour
             var row = SpawnRow(cards.icon != null ? cards.icon : cardIcon,
                 Or(GauntletRun.Catalog.BattleCardsOffered(picks), string.Format(cardRowLabel, picks)),
                 cards.icon != null ? cards.iconTint : (Color?)null);
+            row.milestone = CardRow;
             row.button.onClick.AddListener(() => OnCardRowClicked(row));
             _rows.Add(row);
             RevealNextRow(row);
 
             if (_restoring != null && !GauntletRun.PendingBattleReward && !GauntletRun.PickingBattleCards)
-                MarkTaken(row, TakenLabel(-1, Or(GauntletRun.Catalog.BattleCardsAcquired(picks),
+                MarkTaken(row, TakenLabel(CardRow, Or(GauntletRun.Catalog.BattleCardsAcquired(picks),
                     string.Format(cardRowTakenLabel, picks))), record: false);
         }
 
         ListReachedMilestones();
+
+        // The coins close the list. Milestone rows that land later, as the XP track fills, are slotted in
+        // above them (KeepCoinRowLast).
+        int coins = _restoring != null ? _restoring.coinsAtWin : GauntletRun.CoinsOwed;
+        if (coins > 0)
+        {
+            var row = SpawnRow(coinIcon, string.Format(coinRowLabel, coins), coinIconTint);
+            row.milestone = CoinRow;
+            row.button.onClick.AddListener(() => OnCoinRowClicked(row, coins));
+            _rows.Add(row);
+            RevealNextRow(row);
+
+            if (_restoring != null && GauntletRun.CoinsOwed <= 0)
+                MarkTaken(row, TakenLabel(CoinRow, string.Format(coinRowTakenLabel, coins)), record: false);
+        }
+    }
+
+    /// <summary>Moves the coin row back to the bottom of the list, below any row added after it.</summary>
+    private void KeepCoinRowLast()
+    {
+        var coinRow = _rows.Find(r => r.milestone == CoinRow);
+        if (coinRow == null || _rows[_rows.Count - 1] == coinRow) return;
+
+        _rows.Remove(coinRow);
+        _rows.Add(coinRow);
+        if (coinRow.button != null) coinRow.button.transform.SetAsLastSibling();
     }
 
     /// <summary>A restored panel lists anything at all: the win's cards, or a milestone this win reached.</summary>
     private static bool HasRestorableRows(ResultsSave results)
     {
         if (!results.won || GauntletRun.Outcome != GauntletRun.RunOutcome.InProgress) return false;
-        if (results.battleCardsAtWin > 0) return true;
+        if (results.battleCardsAtWin > 0 || results.coinsAtWin > 0) return true;
 
         foreach (var milestone in GauntletRun.Milestones)
             if (ReachedByThisWin(milestone, results)) return true;
@@ -312,7 +352,7 @@ public class BattleRewardsPanel : MonoBehaviour
 
     /// <summary>A milestone the restored battle's XP reached, claimed since or not.</summary>
     private static bool ReachedByThisWin(GauntletRun.MilestoneState milestone, ResultsSave results) =>
-        milestone.Reward != MilestoneReward.None && milestone.Xp > results.baseXp && milestone.Reached;
+        milestone.Bonus != null && milestone.Xp > results.baseXp && milestone.Reached;
 
     /// <summary>The label a row was saved with once taken, else <paramref name="fallback"/>.</summary>
     private string TakenLabel(int milestone, string fallback)
@@ -358,7 +398,7 @@ public class BattleRewardsPanel : MonoBehaviour
         if (GauntletRun.PendingPicks <= 0) return;
 
         var row = GauntletRun.PickingBattleCards
-            ? _rows.Find(r => r.milestone < 0)
+            ? _rows.Find(r => r.milestone == CardRow)
             : _rows.Find(r => r.milestone == GauntletRun.ActiveMilestone);
         if (row == null) return;
 
@@ -367,7 +407,7 @@ public class BattleRewardsPanel : MonoBehaviour
             ? CardsTakenLabel()
             : GauntletRun.PickingDuplicate
                 ? null
-                : string.Format(milestoneTakenLabel, GauntletRun.PickingUpgraded ? UpgradedCardsTakenLabel() : CardsTakenLabel());
+                : string.Format(milestoneTakenLabel, GauntletRun.PickingUpgraded ? UpgradedCardsTakenLabel(row.milestone) : CardsTakenLabel());
         OpenNextCardPick();
     }
 
@@ -393,12 +433,12 @@ public class BattleRewardsPanel : MonoBehaviour
                 taken = !PickStillOwed(i);
             }
 
-            string name = GauntletRun.MilestoneRewardName(milestone.Reward);
+            var bonus = milestone.Bonus;
+            string name = GauntletRun.BonusName(bonus);
 
-            // The reward's own icon when the catalog gives it one, the shared milestone icon otherwise.
-            var catalog = GauntletRun.Catalog;
-            var icon = catalog.Icon(milestone.Reward);
-            var tint = catalog.IconTint(milestone.Reward, milestoneIconTint);
+            // The bonus's own icon when it has one, the shared milestone icon otherwise.
+            var icon = bonus != null ? bonus.icon : null;
+            var tint = bonus != null ? bonus.IconTint(milestoneIconTint) : milestoneIconTint;
 
             var row = SpawnRow(icon != null ? icon : milestoneIcon,
                 string.Format(milestoneRowLabel, milestone.Xp, name), tint);
@@ -410,10 +450,12 @@ public class BattleRewardsPanel : MonoBehaviour
 
             if (taken) MarkTaken(row, TakenLabel(i, string.Format(milestoneTakenLabel, name)), record: false);
         }
+
+        KeepCoinRowLast();
     }
 
     private static bool IsOwed(GauntletRun.MilestoneState milestone) =>
-        milestone.Reached && !milestone.Claimed && milestone.Reward != MilestoneReward.None;
+        milestone.Reached && !milestone.Claimed && milestone.Bonus != null;
 
     private bool IsListed(int milestone) => _rows.Exists(r => r.milestone == milestone);
 
@@ -440,7 +482,8 @@ public class BattleRewardsPanel : MonoBehaviour
                 continue;
             }
 
-            SetClickable(row, row.milestone < 0
+            if (row.milestone == CoinRow) SetClickable(row, GauntletRun.CoinsOwed > 0);
+            else SetClickable(row, row.milestone == CardRow
                 ? GauntletRun.PendingBattleReward && GauntletRun.PendingPicks == 0
                   && !GauntletRun.PendingPerkPick
                 : GauntletRun.CanClaim(row.milestone));
@@ -523,6 +566,18 @@ public class BattleRewardsPanel : MonoBehaviour
         if (row == null || row.button == null) return;
         row.button.transform.DOKill();
         Destroy(row.button.gameObject);
+    }
+
+    // ---------------------------------------------------------------- Coins
+
+    private void OnCoinRowClicked(Row row, int coins)
+    {
+        if (BackToOpenPick(row)) return;
+        if (_leaving) return;
+
+        int collected = GauntletRun.CollectCoins();
+        MarkTaken(row, string.Format(coinRowTakenLabel, collected > 0 ? collected : coins));
+        RefreshRows();
     }
 
     // ---------------------------------------------------------------- Card picks
@@ -709,16 +764,21 @@ public class BattleRewardsPanel : MonoBehaviour
     }
 
     /// <summary>What an Upgraded Cards milestone's row reads once its picks are taken.</summary>
-    private string UpgradedCardsTakenLabel()
+    private string UpgradedCardsTakenLabel(int milestone)
     {
         int picks = GauntletRun.PicksThisStep;
-        return Or(GauntletRun.Catalog.Acquired(MilestoneReward.UpgradedCards, picks),
+        var bonus = MilestoneBonus(milestone);
+        return Or(bonus != null ? bonus.Acquired() : null,
             string.Format(picks == 1 ? upgradedCardTakenLabel : upgradedCardsTakenLabel, picks));
     }
 
-    /// <summary>The catalog's wording when it has any, this panel's own inspector wording otherwise.</summary>
-    private static string Or(string catalogLine, string fallback) =>
-        !string.IsNullOrEmpty(catalogLine) ? catalogLine : fallback;
+    /// <summary>The bonus on milestone <paramref name="index"/>, or null: none there, or no such milestone.</summary>
+    private static BonusSO MilestoneBonus(int index) =>
+        index >= 0 && index < GauntletRun.Milestones.Count ? GauntletRun.Milestones[index].Bonus : null;
+
+    /// <summary>The authored wording (a bonus's, the catalog's) when there is any, this panel's own inspector wording otherwise.</summary>
+    private static string Or(string authoredLine, string fallback) =>
+        !string.IsNullOrEmpty(authoredLine) ? authoredLine : fallback;
 
     // ---------------------------------------------------------------- Milestones
 
@@ -727,7 +787,7 @@ public class BattleRewardsPanel : MonoBehaviour
         if (BackToOpenPick(row)) return;
         if (_leaving || !GauntletRun.CanClaim(index)) return;
 
-        var reward = GauntletRun.Milestones[index].Reward;
+        var bonus = GauntletRun.Milestones[index].Bonus;
         GauntletRun.ClaimMilestone(index);
         // The milestone is claimed the moment it is clicked, picks owed or not, so its node can mark now.
         if (_xpSource != null) _xpSource.RefreshMilestoneStates();
@@ -739,7 +799,7 @@ public class BattleRewardsPanel : MonoBehaviour
             _pickingTakenLabel = GauntletRun.PickingDuplicate
                 ? null
                 : string.Format(milestoneTakenLabel,
-                    GauntletRun.PickingUpgraded ? UpgradedCardsTakenLabel() : CardsTakenLabel());
+                    GauntletRun.PickingUpgraded ? UpgradedCardsTakenLabel(index) : CardsTakenLabel());
             OpenNextCardPick();
             return;
         }
@@ -751,7 +811,7 @@ public class BattleRewardsPanel : MonoBehaviour
         }
 
         string did = GauntletRun.LastRewardMessage;
-        if (string.IsNullOrEmpty(did)) did = GauntletRun.MilestoneRewardName(reward);
+        if (string.IsNullOrEmpty(did)) did = GauntletRun.BonusName(bonus);
         MarkTaken(row, string.Format(milestoneTakenLabel, did));
         RefreshRows();
     }
@@ -804,7 +864,8 @@ public class BattleRewardsPanel : MonoBehaviour
         if (perkPanel != null) perkPanel.Close();
         _pickingPerk = false;
 
-        MarkTaken(_perkRow, Or(GauntletRun.Catalog.Acquired(MilestoneReward.NewPerk, 0, perk.passiveName),
+        var bonus = _perkRow != null ? MilestoneBonus(_perkRow.milestone) : null;
+        MarkTaken(_perkRow, Or(bonus != null ? bonus.Acquired(perk.passiveName) : null,
             string.Format(perkTakenLabel, perk.passiveName)));
         _perkRow = null;
         ReturnToPanel();
