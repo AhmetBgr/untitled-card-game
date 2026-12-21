@@ -1,0 +1,29 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6599aaca1ff6c247bf9a833ab522584, type: 3}
+  m_Name: BolsteredRanks
+  m_EditorClassIdentifier: Assembly-CSharp::StatlineUpgradeAuraHeroPassiveSO
+  passiveName: Bolstered Ranks
+  description: Your 1/1 minions are summoned as 2/2.
+  isForged: 0
+  forgedVersion: {fileID: 11400000, guid: 0aefb4d69fbcb4d4082bb9cdfdac6264, type: 2}
+  icon: {fileID: 21300000, guid: 267d618ebe70ebd4e95d6143a9ac330b, type: 3}
+  showIndicator: 1
+  indicatorType: 1
+  counterSource: 0
+  counterKey: 
+  counterMax: 1
+  counterOverflows: 0
+  fromAttack: 1
+  fromHealth: 1
+  toAttack: 2
+  toHealth: 2

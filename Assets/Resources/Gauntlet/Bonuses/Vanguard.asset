@@ -10,15 +10,16 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 25c038f0120df884aad2fb00581444db, type: 3}
-  m_Name: EnemyExtraPassive
+  m_Name: Vanguard
   m_EditorClassIdentifier: Assembly-CSharp::BonusSO
-  effect: 10
-  amount: 1
+  effect: 11
+  amount: 3
   count: 0
-  displayName: Extra Passive
-  description: Its hero has a random extra passive
-  acquired: 
-  unavailable: 
-  icon: {fileID: 21300000, guid: e916027c671f16047aac54ac00d5979f, type: 3}
+  displayName: Vanguard
+  description: Start every battle with {0} on the board
+  acquired: 'Vanguard: {0}'
+  unavailable: No minion of that cost
+  icon: {fileID: 21300000, guid: 1ab64bf5229e5474592ff763e9a1266f, type: 3}
   iconTint: {r: 1, g: 1, b: 1, a: 1}
-  price: 0
+  formerNames:
+  - EnemyVanguard

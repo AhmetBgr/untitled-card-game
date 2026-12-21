@@ -42,7 +42,8 @@ public class CardModal : MonoBehaviour
 
     public void UpdateModal(CardSO card, Agent owner, bool isPlayerMinion)
     {
-        minionArt = card.minionArt;
+        // A hero's minion art is only for the run's level track (LevelTrack); on the board it shows its card art.
+        minionArt = card is HeroSO && card.cardArt != null ? card.cardArt : card.minionArt;
         cardArt = card.cardArt;
 
         name = card.cardName;

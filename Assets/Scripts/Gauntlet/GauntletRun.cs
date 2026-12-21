@@ -18,10 +18,10 @@ using UnityEngine.SceneManagement;
 /// adjust the heroes at match setup (<see cref="ApplyEnemySetup"/>, <see cref="RestorePlayerHero"/>),
 /// and what to do with the result (<see cref="OnBattleWon"/>, <see cref="OnBattleLost"/>).
 ///
-/// Later enemies are rolled with bonuses (<see cref="BonusSO"/>), which GameManager reads
-/// through the same kind of no-op-outside-a-run hooks: <see cref="OwnPassivesFor"/>,
-/// <see cref="ExtraPassivesFor"/>, <see cref="StartingManaFor"/>, <see cref="ExtraStartingCardsFor"/>
-/// and <see cref="SummonStartingMinion"/>.
+/// Both sides hold bonuses (<see cref="BonusSO"/>): the player earns them on the milestone track and in
+/// the shop, later enemies are rolled with them. GameManager reads them, per side, through the same kind
+/// of no-op-outside-a-run hooks: <see cref="OwnPassivesFor"/>, <see cref="ExtraPassivesFor"/>,
+/// <see cref="StartingManaFor"/>, <see cref="ExtraStartingCardsFor"/> and <see cref="SummonStartingMinions"/>.
 ///
 /// Each won battle's end-of-match score is added to the run's <see cref="Xp"/>, which reaches the
 /// milestones of the progression track (<see cref="Milestones"/>): one every
@@ -33,7 +33,7 @@ using UnityEngine.SceneManagement;
 /// Winning a battle is itself worth new cards (<see cref="PendingBattleReward"/>), picked on the rewards
 /// panel over the end-of-match screen rather than on the track.
 /// </summary>
-public static class GauntletRun
+public static partial class GauntletRun
 {
     public enum RunOutcome { InProgress, Won, Lost }
 
@@ -50,6 +50,13 @@ public static class GauntletRun
         public readonly List<HeroPassiveSO> extraPassives = new List<HeroPassiveSO>();
         public CardSO startingMinion;
         public WeatherSO weather;
+
+        /// <summary>
+        /// A copy of the player (the final battle, at <see cref="GauntletConfigSO.finalMirrorChance"/>): the
+        /// fields above are filled from the player's hero, deck, perks and bonuses each time the enemy is
+        /// loaded (<see cref="CopyPlayerInto"/>), so it fights the player as they stand when the fight begins.
+        /// </summary>
+        public bool mirror;
     }
 
     /// <summary>One milestone of this run's track, with its bonus already rolled.</summary>
@@ -195,6 +202,21 @@ public static class GauntletRun
     private static readonly List<BonusSO> _shopBonuses = new List<BonusSO>();
     public static IReadOnlyList<BonusSO> ShopBonuses => _shopBonuses;
 
+    /// <summary>
+    /// Bought bonuses that owe a pick (<see cref="BonusSO.OwesPick"/>) not yet begun, by index into
+    /// <see cref="ShopBonuses"/>, in buying order. Like the won battle's cards, they are not a live pick
+    /// session until the player takes them (<see cref="BeginShopPick(int)"/>): the shop sells them while
+    /// another pick may well be open.
+    /// </summary>
+    private static readonly List<int> _shopPicksOwed = new List<int>();
+    public static IReadOnlyList<int> ShopPicksOwed => _shopPicksOwed;
+
+    /// <summary>Index into <see cref="ShopBonuses"/> of the bought bonus whose pick is running now, or -1.</summary>
+    public static int ActiveShopPick { get; private set; } = -1;
+
+    /// <summary>A bought bonus still owes its pick, begun or not.</summary>
+    public static bool HasShopPickOwed => _shopPicksOwed.Count > 0 || ActiveShopPick >= 0;
+
     /// <summary>Fires after anything is bought, so every view of the run can catch up.</summary>
     public static event System.Action ShopChanged;
 
@@ -214,6 +236,27 @@ public static class GauntletRun
     /// <summary>Cards the player's Bigger Hand bonuses add to its starting hand.</summary>
     private static int _playerExtraStartingCards;
 
+    /// <summary>The minions the player's Starting Minion bonuses rolled, one per bonus taken, in taking order.</summary>
+    private static readonly List<CardSO> _playerStartingMinions = new List<CardSO>();
+
+    /// <summary>
+    /// Every bonus the player holds for good: the claimed milestones' and the shop's. Effects that act each
+    /// battle (Starting Mana, Stronger Minions) are read from here rather than kept in fields of their own.
+    /// </summary>
+    private static IEnumerable<BonusSO> PlayerBonuses()
+    {
+        foreach (var milestone in _milestones)
+            if (milestone.Claimed && milestone.Bonus != null) yield return milestone.Bonus;
+        foreach (var bonus in _shopBonuses)
+            if (bonus != null) yield return bonus;
+        foreach (var bonus in LevelBonuses())
+            yield return bonus;
+    }
+
+    /// <summary>The bonuses a side holds this battle.</summary>
+    private static IEnumerable<BonusSO> BonusesOf(SelectionSide side) =>
+        side == SelectionSide.Player ? PlayerBonuses() : _enemyBonuses;
+
     /// <summary>A battle was won and its score hasn't been added to the XP yet.</summary>
     private static bool _scorePending;
 
@@ -227,11 +270,16 @@ public static class GauntletRun
     private static CardSO _enemyStartingMinion;
     private static WeatherSO _enemyWeather;
 
-    /// <summary>Stronger Minions: enemy summons still owed the buff this battle.</summary>
-    private static int _strongerMinionsLeft;
+    /// <summary>The next battle's enemy is a copy of the player (<see cref="EnemyRoll.mirror"/>).</summary>
+    private static bool _enemyMirror;
 
-    /// <summary>Stronger Minions: the attack and health each of those summons gets.</summary>
-    private static int _strongerMinionsBonus;
+    /// <summary>Stronger Minions, per side (indexed by <see cref="SideIndex"/>): summons still owed the buff this battle.</summary>
+    private static readonly int[] _strongerMinionsLeft = new int[2];
+
+    /// <summary>Stronger Minions, per side: the attack and health each of those summons gets.</summary>
+    private static readonly int[] _strongerMinionsBonus = new int[2];
+
+    private static int SideIndex(SelectionSide side) => side == SelectionSide.Player ? 0 : 1;
 
     // ---------------------------------------------------------------- Saved run state
 
@@ -312,14 +360,29 @@ public static class GauntletRun
     /// </summary>
     public static WeatherSO CurrentWeather => IsActive ? _enemyWeather : null;
 
-    /// <summary>Enemy hero health after the encounter's multiplier and Bonus Health.</summary>
+    /// <summary>The next battle's enemy is a copy of the player.</summary>
+    public static bool IsMirrorBattle => IsActive && _enemyMirror;
+
+    /// <summary>
+    /// Enemy hero health after the encounter's multiplier and Bonus Health -- or, for a copy of the
+    /// player, the player's carried max health.
+    /// </summary>
     public static int EnemyStartingHealth(int printedHealth)
     {
+        if (IsMirrorBattle && TryGetCarriedStats(out _, out int mirrorMax, out _)) return mirrorMax;
+
         var encounter = CurrentEncounter;
         int hp = encounter != null
             ? Mathf.Max(1, Mathf.RoundToInt(printedHealth * encounter.enemyHealthMultiplier))
             : printedHealth;
         return hp + TotalAmount(_enemyBonuses, BonusEffect.BonusHealth);
+    }
+
+    /// <summary>Enemy hero attack after its Bonus Attack bonuses -- or, for a copy of the player, theirs.</summary>
+    public static int EnemyStartingAttack(int printedAttack)
+    {
+        if (IsMirrorBattle && TryGetCarriedStats(out _, out _, out int mirrorAttack)) return mirrorAttack;
+        return printedAttack + TotalAmount(_enemyBonuses, BonusEffect.BonusAttack);
     }
 
     /// <summary>The next battle's enemy was rolled a bonus with this effect.</summary>
@@ -330,7 +393,7 @@ public static class GauntletRun
         _enemyBonuses.Find(b => b != null && b.effect == effect);
 
     /// <summary>The summed amounts of every bonus with this effect: two Bonus Health bonuses add up.</summary>
-    private static int TotalAmount(List<BonusSO> bonuses, BonusEffect effect)
+    private static int TotalAmount(IEnumerable<BonusSO> bonuses, BonusEffect effect)
     {
         int total = 0;
         foreach (var bonus in bonuses)
@@ -346,8 +409,14 @@ public static class GauntletRun
         public List<HeroPassiveSO> Passives { get; internal set; }
         public WeatherSO Weather { get; internal set; }
 
+        /// <summary>A copy of the player (<see cref="GauntletConfigSO.finalMirrorChance"/>).</summary>
+        public bool IsMirror { get; internal set; }
+
         /// <summary>Enemy hero health after this encounter's multiplier and Bonus Health.</summary>
         public int StartingHealth { get; internal set; }
+
+        /// <summary>Enemy hero attack after Bonus Attack.</summary>
+        public int StartingAttack { get; internal set; }
     }
 
     /// <summary>The enemy of encounter <paramref name="encounterIndex"/>, or null before the enemies are rolled.</summary>
@@ -357,12 +426,23 @@ public static class GauntletRun
         if (encounterIndex >= _enemies.Count || _enemies[encounterIndex]?.hero == null) return null;
 
         var roll = _enemies[encounterIndex];
+
+        // A copy of the player still to be fought is previewed as the player stands now.
+        if (roll.mirror && encounterIndex >= EncounterIndex) CopyPlayerInto(roll);
+
         var passives = new List<HeroPassiveSO>(roll.ownPassives);
         passives.AddRange(roll.extraPassives);
 
         int printed = roll.hero.defHealth > 0 ? roll.hero.defHealth : roll.hero.health;
         int hp = Mathf.Max(1, Mathf.RoundToInt(printed * Config.encounters[encounterIndex].enemyHealthMultiplier));
         hp += TotalAmount(roll.bonuses, BonusEffect.BonusHealth);
+        int attack = roll.hero.attack + TotalAmount(roll.bonuses, BonusEffect.BonusAttack);
+
+        if (roll.mirror && TryGetCarriedStats(out _, out int mirrorMax, out int mirrorAttack))
+        {
+            hp = mirrorMax;
+            attack = mirrorAttack;
+        }
 
         return new EnemyPreview
         {
@@ -370,7 +450,9 @@ public static class GauntletRun
             Bonuses = roll.bonuses,
             Passives = passives,
             Weather = roll.weather,
+            IsMirror = roll.mirror,
             StartingHealth = hp,
+            StartingAttack = attack,
         };
     }
 
@@ -408,14 +490,18 @@ public static class GauntletRun
         _milestonesRevealed = false;
         LastRewardMessage = null;
         _milestones.Clear();
+        ResetLevels();
         _playerOwnPassives.Clear();
         _playerExtraPassives.Clear();
         _rewardAttack = 0;
         _playerExtraStartingCards = 0;
+        _playerStartingMinions.Clear();
         Coins = 0;
         CoinsOwed = 0;
         _shopItems = null;
         _shopBonuses.Clear();
+        _shopPicksOwed.Clear();
+        ActiveShopPick = -1;
         _scorePending = false;
         _snapshot = null;
         ClearEnemy();
@@ -443,6 +529,7 @@ public static class GauntletRun
         _enemyExtraPassives.Clear();
         _enemyStartingMinion = null;
         _enemyWeather = null;
+        _enemyMirror = false;
         StopStrongerMinions();
     }
 
@@ -529,7 +616,9 @@ public static class GauntletRun
     public static void BeginBattle()
     {
         if (!IsActive) return;
-        if (EnemyHero == null) PrepareNextBattle();
+        // A copy of the player is copied again now: the deck, perks and bonuses may have changed since
+        // the Draft scene previewed it.
+        if (EnemyHero == null || _enemyMirror) PrepareNextBattle();
         Location = RunLocation.Battle;
         Persist();
     }
@@ -585,6 +674,7 @@ public static class GauntletRun
 
         // Rolled now rather than at the start of the run: whether Forge Perk can apply depends on the hero.
         RollMilestones();
+        BuildLevels();
 
         // Every enemy of the run is decided here, up front -- not at the start of the run, because
         // avoiding a mirror match needs the player's hero.
@@ -611,6 +701,8 @@ public static class GauntletRun
         PickingDuplicate = false;
         _pickingBattleCards = false;
         ActiveMilestone = -1;
+        ActiveShopPick = -1;
+        ActiveLevel = -1;
         Persist();
     }
 
@@ -622,12 +714,14 @@ public static class GauntletRun
     /// <returns>True when the session is now the battle reward's and its options can be shown.</returns>
     public static bool BeginBattleCardPicks()
     {
-        if (!IsActive || !PendingBattleReward || PendingPicks > 0 || PendingPerkPick) return false;
+        if (!IsActive || !PendingBattleReward || PickOpen) return false;
 
         PendingPicks = PicksThisStep = BattleCardsOwed;
         PickingUpgraded = false;
         PickingDuplicate = false;
         ActiveMilestone = -1;
+        ActiveShopPick = -1;
+        ActiveLevel = -1;
         _cardOptions = null;
         _pickingBattleCards = true;
         Persist();
@@ -696,9 +790,14 @@ public static class GauntletRun
 
     private static bool IsClaimable(MilestoneState m) => m.Reached && !m.Claimed && m.Bonus != null;
 
-    /// <summary>The bonus of the milestone whose picks are owed (<see cref="ActiveMilestone"/>), or null.</summary>
+    /// <summary>
+    /// The bonus whose picks are owed: the milestone's (<see cref="ActiveMilestone"/>) or the bought one's
+    /// (<see cref="ActiveShopPick"/>), or null.
+    /// </summary>
     private static BonusSO ActiveBonus =>
-        ActiveMilestone >= 0 && ActiveMilestone < _milestones.Count ? _milestones[ActiveMilestone].Bonus : null;
+        ActiveMilestone >= 0 && ActiveMilestone < _milestones.Count ? _milestones[ActiveMilestone].Bonus
+        : ActiveShopPick >= 0 && ActiveShopPick < _shopBonuses.Count ? _shopBonuses[ActiveShopPick]
+        : ActiveLevelBonus;
 
     /// <summary>
     /// The milestone can be claimed right now: reached, unclaimed, and -- only if its bonus owes a pick
@@ -716,7 +815,7 @@ public static class GauntletRun
         var milestone = _milestones[index];
         if (!IsClaimable(milestone)) return false;
 
-        return !milestone.Bonus.OwesPick || (PendingPicks == 0 && !PendingPerkPick);
+        return !milestone.Bonus.OwesPick || !PickOpen;
     }
 
     /// <summary>
@@ -808,10 +907,44 @@ public static class GauntletRun
                 _playerExtraStartingCards += bonus.amount;
                 return bonus.Acquired();
 
+            case BonusEffect.ExtraPassive:
+                var perks = PlayerPerkPool();
+                if (perks.Count == 0) return bonus.Unavailable;
+                var perk = perks[Rng.Range(0, perks.Count)];
+                _playerExtraPassives.Add(perk);
+                return bonus.Acquired(perk.passiveName);
+
+            case BonusEffect.StartingMinion:
+                var minion = RollStartingMinion(bonus.amount);
+                if (minion == null) return bonus.Unavailable;
+                _playerStartingMinions.Add(minion);
+                return bonus.Acquired(minion.cardName);
+
+            case BonusEffect.Rest:
+                if (_snapshot == null) return bonus.Unavailable;
+                int before = _snapshot.health;
+                _snapshot.health = Mathf.Min(_snapshot.health + bonus.amount, _snapshot.maxHealth);
+                return bonus.Acquired((_snapshot.health - before).ToString());
+
+            // Read from the held bonuses each battle (StartingManaFor, ArmStrongerMinions).
+            case BonusEffect.StartingMana:
+            case BonusEffect.StrongerMinions:
+                return bonus.Acquired();
+
             default:
                 return null;
         }
     }
+
+    /// <summary>A random base minion costing <paramref name="cost"/>, or null if there is none.</summary>
+    private static CardSO RollStartingMinion(int cost)
+    {
+        var minions = StartingMinionPool(cost);
+        return minions.Count > 0 ? minions[Rng.Range(0, minions.Count)] : null;
+    }
+
+    private static List<CardSO> StartingMinionPool(int cost) =>
+        BaseCardPool().FindAll(c => c.cost == cost && c.health > 0);
 
     // ---------------------------------------------------------------- Coins
 
@@ -865,8 +998,8 @@ public static class GauntletRun
     }
 
     /// <summary>
-    /// Stocks the shelf: <paramref name="bonusSlots"/> distinct bonuses the hero can
-    /// use (<see cref="GauntletConfigSO.shopBonuses"/>), then <see cref="GauntletConfigSO.shopCardCount"/> random base cards and
+    /// Stocks the shelf: <paramref name="bonusSlots"/> distinct bonuses drawn by weight from the shop pool's
+    /// eligible entries (<see cref="ShopBonusEntries"/>), then <see cref="GauntletConfigSO.shopCardCount"/> random base cards and
     /// <see cref="GauntletConfigSO.shopUpgradedCardCount"/> upgraded ones, of which
     /// <see cref="GauntletConfigSO.shopSaleCount"/> are put on sale. Every won battle drops the old
     /// stock (<see cref="OnBattleWon"/>), so each visit gets a fresh shelf.
@@ -875,12 +1008,13 @@ public static class GauntletRun
     {
         _shopItems = new List<ShopItem>();
 
-        var bonuses = new List<BonusSO>();
-        foreach (var bonus in Config.shopBonuses)
-            if (CanSellBonus(bonus) && !bonuses.Contains(bonus))
-                bonuses.Add(bonus);
-        foreach (var bonus in TakeRandom(bonuses, Mathf.Max(0, bonusSlots), distinct: true))
-            _shopItems.Add(ShopItem.ForBonus(bonus, Config.BonusPrice(bonus)));
+        foreach (var entry in TakeWeighted(ShopBonusEntries(), Mathf.Max(0, bonusSlots), e => e.weight))
+            _shopItems.Add(ShopItem.ForBonus(entry.bonus, entry.Price));
+
+        // Rest has a slot of its own, so it is stocked every visit instead of competing for a bonus slot.
+        // Stocked even at full health, so the slot is always there; buying it waits until the hero is hurt.
+        var rest = ShopRestEntry();
+        if (rest != null) _shopItems.Add(ShopItem.ForBonus(rest.bonus, rest.Price));
 
         var cards = new List<CardSO>();
         cards.AddRange(TakeRandom(ShopCardPool(upgraded: false), Config.shopCardCount, distinct: true));
@@ -901,23 +1035,137 @@ public static class GauntletRun
         Persist();
     }
 
-    /// <summary>Cards the shop can stock: base or upgraded, minus the deck's unless duplicates are allowed.</summary>
+    /// <summary>
+    /// The shop pool's bonuses that can be stocked right now: each bonus once (its first entry), sellable
+    /// to this hero, unlocked by the battles won so far, and not yet bought as often as a run allows.
+    /// </summary>
+    private static List<ShopPoolSO.BonusEntry> ShopBonusEntries()
+    {
+        var entries = new List<ShopPoolSO.BonusEntry>();
+        var pool = Config.shopPool;
+        if (pool == null || pool.bonuses == null) return entries;
+
+        // The Rest bonus is sold from its own slot (ShopRestEntry), never from the bonus slots too.
+        var seen = new HashSet<BonusSO>();
+        if (pool.rest != null && pool.rest.bonus != null) seen.Add(pool.rest.bonus);
+        foreach (var entry in pool.bonuses)
+        {
+            if (entry == null || entry.bonus == null || !seen.Add(entry.bonus)) continue;
+            if (!CanSellBonus(entry.bonus) || EncounterIndex < entry.minWins) continue;
+            if (entry.maxPerRun > 0 && TimesBought(entry.bonus) >= entry.maxPerRun) continue;
+            entries.Add(entry);
+        }
+        return entries;
+    }
+
+    /// <summary>
+    /// The shop pool's Rest entry, when it can be stocked this visit: a Rest bonus, unlocked by the battles
+    /// won so far, and not yet bought as often as a run allows. Null otherwise.
+    /// </summary>
+    private static ShopPoolSO.BonusEntry ShopRestEntry()
+    {
+        var rest = Config.shopPool != null ? Config.shopPool.rest : null;
+        if (rest == null || rest.bonus == null || rest.bonus.effect != BonusEffect.Rest) return null;
+        if (!rest.bonus.ForPlayer || EncounterIndex < rest.minWins) return null;
+        if (rest.maxPerRun > 0 && TimesBought(rest.bonus) >= rest.maxPerRun) return null;
+        return rest;
+    }
+
+    /// <summary>The shop item is the Rest slot's.</summary>
+    public static bool IsRestItem(ShopItem item) =>
+        item != null && item.Kind == ShopItemKind.Bonus && item.Bonus != null && item.Bonus.effect == BonusEffect.Rest;
+
+    /// <summary>The player's hero has health to restore between battles.</summary>
+    public static bool HeroIsHurt => _snapshot != null && _snapshot.health < _snapshot.maxHealth;
+
+    private static int TimesBought(BonusSO bonus)
+    {
+        int times = 0;
+        foreach (var bought in _shopBonuses)
+            if (bought == bonus) times++;
+        return times;
+    }
+
+    /// <summary>
+    /// Cards the shop can stock: the shop pool's base or upgraded cards (the whole game's when it names
+    /// none), minus the deck's unless duplicates are allowed.
+    /// </summary>
     private static List<CardSO> ShopCardPool(bool upgraded)
     {
-        var cards = upgraded ? UpgradedCardPool() : BaseCardPool();
+        var authored = Config.shopPool != null
+            ? (upgraded ? Config.shopPool.upgradedCards : Config.shopPool.baseCards)
+            : null;
+
+        List<CardSO> cards;
+        if (authored != null)
+        {
+            // In authored order, each card once: one listed twice is not twice as likely.
+            var seen = new HashSet<CardSO>();
+            cards = authored.UsableCards();
+            cards.RemoveAll(c => c.isUpgraded != upgraded || c is HeroSO || !seen.Add(c));
+        }
+        else cards = upgraded ? UpgradedCardPool() : BaseCardPool();
+
         if (!Config.allowDuplicates) cards.RemoveAll(c => _deck.Contains(c));
         return cards;
     }
 
-    /// <summary>Only bonuses that apply on the spot, and can do something for this hero, are sold.</summary>
-    private static bool CanSellBonus(BonusSO bonus) =>
-        bonus != null && !bonus.OwesPick && CanOfferBonus(bonus);
+    /// <summary>
+    /// Only bonuses that can do something for this hero are sold. One that owes a pick (New Perk,
+    /// Upgraded Cards, Duplicate Card) is taken afterwards, from the rewards list (<see cref="BeginShopPick(int)"/>).
+    /// </summary>
+    private static bool CanSellBonus(BonusSO bonus) => bonus != null && CanOfferBonus(bonus);
+
+    /// <summary>The bought bonus at <paramref name="index"/> in <see cref="ShopBonuses"/>, or null.</summary>
+    public static BonusSO ShopBonusAt(int index) =>
+        index >= 0 && index < _shopBonuses.Count ? _shopBonuses[index] : null;
+
+    /// <summary>The owed pick of bought bonus <paramref name="index"/> can be begun now: no other pick is open.</summary>
+    public static bool CanBeginShopPick(int index) =>
+        IsActive && _shopPicksOwed.Contains(index) && !PickOpen;
+
+    /// <summary>
+    /// Begins the owed pick of bought bonus <paramref name="index"/>, the way claiming a milestone with that
+    /// bonus would: card picks (<see cref="PendingPicks"/>) or a perk pick (<see cref="PendingPerkPick"/>).
+    /// A bonus left with nothing to offer (no card to copy, no perk to learn) is settled on the spot with
+    /// its <see cref="BonusSO.Unavailable"/> line in <see cref="LastRewardMessage"/>, and no pick is opened.
+    /// </summary>
+    /// <returns>False when it can't be begun now (<see cref="CanBeginShopPick"/>).</returns>
+    public static bool BeginShopPick(int index)
+    {
+        if (!CanBeginShopPick(index)) return false;
+
+        _shopPicksOwed.Remove(index);
+        var bonus = _shopBonuses[index];
+        LastRewardMessage = null;
+        _pickingBattleCards = false;
+        ActiveMilestone = -1;
+        ActiveLevel = -1;
+
+        if (OpenBonusPick(bonus)) ActiveShopPick = index;
+
+        Persist();
+        return true;
+    }
+
+    /// <summary>
+    /// Begins the first owed shop pick that opens one, settling any with nothing left to offer on the way.
+    /// For the draft, which takes whatever is owed in order rather than row by row.
+    /// </summary>
+    /// <returns>True when a pick is now open.</returns>
+    public static bool BeginShopPick()
+    {
+        while (_shopPicksOwed.Count > 0 && !PickOpen)
+            if (!BeginShopPick(_shopPicksOwed[0])) return false;
+        return PickOpen;
+    }
 
     public static bool CanAfford(ShopItem item) => item != null && Coins >= item.Price;
 
     public static bool CanBuy(ShopItem item) =>
         ShopUnlocked && item != null && !item.Sold && CanAfford(item)
-        && _shopItems != null && _shopItems.Contains(item);
+        && _shopItems != null && _shopItems.Contains(item)
+        && (!IsRestItem(item) || HeroIsHurt);
 
     /// <summary>
     /// Spends the coins and hands the item over. Returns what it did ("+3 Max Health", the card's name),
@@ -936,8 +1184,14 @@ public static class GauntletRun
                 break;
 
             case ShopItemKind.Bonus:
-                did = ApplyInstantBonus(item.Bonus);
                 _shopBonuses.Add(item.Bonus);
+                if (item.Bonus.OwesPick)
+                {
+                    // Owed, not begun: the rewards list takes it from here (BeginShopPick).
+                    _shopPicksOwed.Add(_shopBonuses.Count - 1);
+                    did = item.Name;
+                }
+                else did = ApplyInstantBonus(item.Bonus);
                 break;
 
             default:
@@ -999,10 +1253,16 @@ public static class GauntletRun
     {
         if (!IsActive || !PendingPerkPick || passive == null || _perkOptions == null || !_perkOptions.Contains(passive)) return;
 
-        _playerExtraPassives.Add(passive);
+        // The upgrade of a perk the hero has (a level-up can offer one) takes that perk's place instead
+        // of a new slot.
+        if (!ApplyPerkUpgrade(passive)) _playerExtraPassives.Add(passive);
+        if (ActiveLevel >= 0 && ActiveLevel < _levels.Count && _levels[ActiveLevel].Reward == LevelRewardKind.PerkChoice)
+            _levels[ActiveLevel].TakenPerk = passive;
         PendingPerkPick = false;
         _perkOptions = null;
         ActiveMilestone = -1;
+        ActiveShopPick = -1;
+        ActiveLevel = -1;
         Persist();
     }
 
@@ -1021,17 +1281,31 @@ public static class GauntletRun
     public static string BonusName(BonusSO bonus) => bonus != null ? bonus.DisplayName : BonusSO.NoBonusName;
 
     /// <summary>
-    /// What a bonus does, with its amount filled in -- and, for an enemy's Starting Minion, the minion the
-    /// next enemy was rolled.
+    /// What a bonus does, with its amount filled in -- and, for Starting Minion, the minion that side's
+    /// hero starts with: the next enemy's, or the ones the player's bonuses rolled. Before one is rolled (a
+    /// milestone not yet claimed, a shop item) it reads "a random N-mana minion".
     /// </summary>
-    public static string BonusDescription(BonusSO bonus)
+    /// <param name="side">Whose bonus it is: only Starting Minion reads differently.</param>
+    public static string BonusDescription(BonusSO bonus, SelectionSide side = SelectionSide.Player)
     {
         if (bonus == null) return BonusSO.NoBonusDescription;
         if (bonus.effect != BonusEffect.StartingMinion) return bonus.Description();
 
-        return bonus.Description(_enemyStartingMinion != null
-            ? _enemyStartingMinion.cardName
-            : $"a {bonus.amount}-mana minion");
+        var names = new List<string>();
+        if (side == SelectionSide.Opponent)
+        {
+            if (_enemyStartingMinion != null) names.Add(_enemyStartingMinion.cardName);
+        }
+        else
+        {
+            // A minion's cost is what rolled it, so it tells which Starting Minion bonus it came from.
+            foreach (var minion in _playerStartingMinions)
+                if (minion != null && minion.cost == bonus.amount) names.Add(minion.cardName);
+        }
+
+        return bonus.Description(names.Count > 0
+            ? string.Join(", ", names)
+            : $"a random {bonus.amount}-mana minion");
     }
 
     /// <summary>
@@ -1043,6 +1317,9 @@ public static class GauntletRun
     private static void RollMilestones()
     {
         _milestones.Clear();
+
+        // The run levels up instead: the track is kept, but never rolled.
+        if (UsesLevels) return;
 
         var random = OfferableBonuses(Config.randomBonusPool);
 
@@ -1090,7 +1367,11 @@ public static class GauntletRun
         switch (bonus.effect)
         {
             case BonusEffect.ForgePerk: return _playerOwnPassives.Exists(p => p.forgedVersion != null);
-            case BonusEffect.NewPerk: return PlayerPerkPool().Count > 0;
+            case BonusEffect.NewPerk:
+            case BonusEffect.ExtraPassive: return PlayerPerkPool().Count > 0;
+            case BonusEffect.StartingMinion: return StartingMinionPool(bonus.amount).Count > 0;
+            // Only while hurt: a full-health hero would pay for nothing.
+            case BonusEffect.Rest: return _snapshot != null && _snapshot.health < _snapshot.maxHealth;
             default: return true;
         }
     }
@@ -1141,7 +1422,7 @@ public static class GauntletRun
         // Every encounter is rolled at the hero pick; only a run that somehow lacks this one rolls it now.
         while (_enemies.Count <= EncounterIndex)
         {
-            RollEnemy(Config.encounters[_enemies.Count]);
+            RollEnemy(Config.encounters[_enemies.Count], _enemies.Count);
             _enemies.Add(TakeRolledEnemy());
         }
 
@@ -1154,10 +1435,41 @@ public static class GauntletRun
         _enemies.Clear();
         foreach (var encounter in Config.encounters)
         {
-            RollEnemy(encounter);
+            RollEnemy(encounter, _enemies.Count);
             _enemies.Add(TakeRolledEnemy());
         }
         ClearEnemy();
+
+        // Rolled after every enemy so it leaves their rolls of the stream where they were. The enemy
+        // rolled for the final battle stays in the roll, overwritten once the copy is made.
+        if (_enemies.Count > 0 && Hero != null && Rng.Range(0, 100) < Config.finalMirrorChance)
+        {
+            var final = _enemies[_enemies.Count - 1];
+            final.mirror = true;
+            CopyPlayerInto(final);
+        }
+    }
+
+    /// <summary>
+    /// Fills a copy-of-the-player roll from the player as they stand now: hero, deck, own passives (a
+    /// forged one included), extra passives and held bonuses. The weather stays the roll's own. What the
+    /// bonuses already did to the player (more cards, perks, a starting minion, health and attack) is
+    /// carried by the copy itself, read live while the battle is set up.
+    /// </summary>
+    private static void CopyPlayerInto(EnemyRoll roll)
+    {
+        if (roll == null || Hero == null) return;
+
+        roll.hero = Hero;
+        roll.deck.Clear();
+        roll.deck.AddRange(_deck);
+        roll.bonuses.Clear();
+        roll.bonuses.AddRange(PlayerBonuses());
+        roll.ownPassives.Clear();
+        roll.ownPassives.AddRange(_playerOwnPassives);
+        roll.extraPassives.Clear();
+        roll.extraPassives.AddRange(_playerExtraPassives);
+        roll.startingMinion = null;
     }
 
     /// <summary>The enemy just rolled into the live fields, copied out.</summary>
@@ -1176,6 +1488,8 @@ public static class GauntletRun
         ClearEnemy();
         if (roll == null) return;
 
+        if (roll.mirror) CopyPlayerInto(roll);
+        _enemyMirror = roll.mirror;
         _enemyHero = roll.hero;
         _enemyStartingMinion = roll.startingMinion;
         _enemyWeather = roll.weather;
@@ -1187,9 +1501,11 @@ public static class GauntletRun
 
     /// <summary>
     /// Rolls one encounter's enemy into the live enemy fields: random hero, its bonuses, then the deck,
-    /// passives and starting minion those bonuses call for.
+    /// passives and starting minion those bonuses call for, and last the weather
+    /// (<see cref="RollWeather"/>). Encounter <paramref name="index"/> is the one rolled after every
+    /// earlier one, so <see cref="_enemies"/> holds exactly the encounters before it.
     /// </summary>
-    private static void RollEnemy(GauntletConfigSO.Encounter encounter)
+    private static void RollEnemy(GauntletConfigSO.Encounter encounter, int index)
     {
         ClearEnemy();
 
@@ -1207,24 +1523,61 @@ public static class GauntletRun
         foreach (var bonus in _enemyBonuses)
             if (bonus.effect == BonusEffect.ForgePerk) ForgeRandomOwnPassive();
 
-        int extraPassives = _enemyBonuses.FindAll(b => b.effect == BonusEffect.ExtraPassive).Count;
+        // A New Perk is an Extra Passive the enemy doesn't get to choose.
+        int extraPassives = _enemyBonuses.FindAll(b =>
+            b.effect == BonusEffect.ExtraPassive || b.effect == BonusEffect.NewPerk).Count;
         if (extraPassives > 0) _enemyExtraPassives.AddRange(RollExtraPassives(extraPassives));
 
         var vanguard = EnemyBonus(BonusEffect.StartingMinion);
-        if (vanguard != null)
-        {
-            var minions = BaseCardPool().FindAll(c => c.cost == vanguard.amount && c.health > 0);
-            _enemyStartingMinion = minions.Count > 0 ? minions[Rng.Range(0, minions.Count)] : null;
-        }
+        if (vanguard != null) _enemyStartingMinion = RollStartingMinion(vanguard.amount);
 
         var upgradedDeck = EnemyBonus(BonusEffect.UpgradedDeck);
         _enemyDeck.AddRange(upgradedDeck != null
             ? GenerateEnemyDeck(Mathf.Max(1, upgradedDeck.amount), UpgradedCardPool(), UpgradedManaCurve, UpgradedManaCurveSize, allowDuplicates: true)
             : GenerateEnemyDeck(encounter.enemyDeckSize, BaseCardPool(), DeckSO.ManaCurve, 10, allowDuplicates: false));
 
+        // The card bonuses the player drafts, taken for the enemy at random, on top of the deck just built.
+        foreach (var bonus in _enemyBonuses)
+        {
+            if (bonus.effect == BonusEffect.UpgradedCards)
+                _enemyDeck.AddRange(TakeRandom(UpgradedCardPool(), Mathf.Max(1, bonus.amount), distinct: true));
+            else if (bonus.effect == BonusEffect.DuplicateCard)
+            {
+                var offered = TakeRandom(_enemyDeck, Mathf.Max(1, bonus.amount), distinct: true);
+                if (offered.Count > 0) _enemyDeck.Add(offered[Rng.Range(0, offered.Count)]);
+            }
+        }
+
         // Rolled last so adding weather left every earlier roll of the stream where it was.
-        var weathers = WeatherDatabaseSO.Load().Pool();
-        _enemyWeather = weathers.Count > 0 ? weathers[Rng.Range(0, weathers.Count)] : null;
+        _enemyWeather = RollWeather(index);
+    }
+
+    /// <summary>
+    /// The weather of encounter <paramref name="index"/>, given the ones rolled before it in
+    /// <see cref="_enemies"/>. One battle among the first <see cref="GauntletConfigSO.clearWeatherWithinFirst"/>
+    /// is clear (null) -- each of them is equally likely to be it. The rest go through the pool without a
+    /// repeat: every weather comes up once before any comes round again, and never twice in a row.
+    /// </summary>
+    private static WeatherSO RollWeather(int index)
+    {
+        var before = new List<WeatherSO>();
+        for (int i = 0; i < index && i < _enemies.Count; i++) before.Add(_enemies[i].weather);
+
+        // Still owed a clear sky: this battle is it with 1 in (how many chances are left).
+        int clearWithin = Mathf.Min(Config.clearWeatherWithinFirst, Config.encounters.Count);
+        if (index < clearWithin && !before.Contains(null) && Rng.Range(0, clearWithin - index) == 0)
+            return null;
+
+        var pool = WeatherDatabaseSO.Load().Pool();
+        if (pool.Count == 0) return null;
+
+        var seen = before.FindAll(w => w != null);
+        var candidates = new List<WeatherSO>(pool);
+        for (int i = seen.Count - seen.Count % pool.Count; i < seen.Count; i++) candidates.Remove(seen[i]);
+        if (candidates.Count > 1 && seen.Count > 0) candidates.Remove(seen[seen.Count - 1]);
+        if (candidates.Count == 0) candidates.AddRange(pool);
+
+        return candidates[Rng.Range(0, candidates.Count)];
     }
 
     // ---------------------------------------------------------------- Enemy bonuses
@@ -1259,9 +1612,12 @@ public static class GauntletRun
             case BonusEffect.ForgePerk:
                 return _enemyOwnPassives.Exists(p => p.forgedVersion != null);
             case BonusEffect.ExtraPassive:
+            case BonusEffect.NewPerk:
                 return ExtraPassivePool().Count > 0;
             case BonusEffect.StartingMinion:
-                return BaseCardPool().Exists(c => c.cost == bonus.amount && c.health > 0);
+                return StartingMinionPool(bonus.amount).Count > 0;
+            case BonusEffect.UpgradedCards:
+                return UpgradedCardPool().Count > 0;
             default:
                 return true;
         }
@@ -1321,10 +1677,10 @@ public static class GauntletRun
     /// <summary>A side's max mana on its first turn: <paramref name="standard"/>, or more with Starting Mana.</summary>
     public static int StartingManaFor(SelectionSide side, int standard)
     {
-        if (!IsActive || side != SelectionSide.Opponent) return standard;
+        if (!IsActive) return standard;
 
         int mana = standard;
-        foreach (var bonus in _enemyBonuses)
+        foreach (var bonus in BonusesOf(side))
             if (bonus != null && bonus.effect == BonusEffect.StartingMana) mana = Mathf.Max(mana, bonus.amount);
         return mana;
     }
@@ -1333,27 +1689,37 @@ public static class GauntletRun
     public static int ExtraStartingCardsFor(SelectionSide side)
     {
         if (!IsActive) return 0;
-        if (side == SelectionSide.Player) return _playerExtraStartingCards;
+        if (side == SelectionSide.Player || _enemyMirror) return _playerExtraStartingCards;
         return TotalAmount(_enemyBonuses, BonusEffect.BiggerHand);
     }
 
     /// <summary>
-    /// Starting Minion: puts the rolled minion on a random free tile of the enemy's spawn row. Runs at
-    /// match setup, after the heroes' passives register so their auras stamp it like any other summon.
+    /// Starting Minion: puts the side's rolled minions (the enemy's one, the player's one per bonus taken)
+    /// on random free tiles of its spawn row. Runs at match setup, after the heroes' passives register so
+    /// their auras stamp them like any other summon.
     /// </summary>
-    public static void SummonStartingMinion(Agent enemy)
+    public static void SummonStartingMinions(Agent agent, SelectionSide side)
     {
-        if (!IsActive || enemy == null || _enemyStartingMinion == null || GameManager.Instance == null) return;
+        if (!IsActive || agent == null || GameManager.Instance == null) return;
+
+        var minions = new List<CardSO>();
+        if (side == SelectionSide.Player || _enemyMirror) minions.AddRange(_playerStartingMinions);
+        else if (_enemyStartingMinion != null) minions.Add(_enemyStartingMinion);
 
         // Same row convention as ActionHolder.SpawnRowOf: the player summons on row 2, the opponent on 0.
-        int spawnRow = enemy == GameManager.Instance.player ? 2 : 0;
-        var free = new List<Transform>();
-        foreach (var cell in GridManager.Instance.GetGrid())
-            if (cell.index.y == spawnRow && cell.cellObj != null && cell.obj == null)
-                free.Add(cell.cellObj.transform);
-        if (free.Count == 0) return;
+        int spawnRow = agent == GameManager.Instance.player ? 2 : 0;
+        foreach (var minion in minions)
+        {
+            if (minion == null) continue;
 
-        GameManager.Instance.SummonMinion(_enemyStartingMinion, free[Random.Range(0, free.Count)].position, enemy);
+            var free = new List<Transform>();
+            foreach (var cell in GridManager.Instance.GetGrid())
+                if (cell.index.y == spawnRow && cell.cellObj != null && cell.obj == null)
+                    free.Add(cell.cellObj.transform);
+            if (free.Count == 0) return;
+
+            GameManager.Instance.SummonMinion(minion, free[Random.Range(0, free.Count)].position, agent);
+        }
     }
 
     /// <summary>The hero a side plays with this battle, or null to leave the saved selection alone.</summary>
@@ -1386,50 +1752,80 @@ public static class GauntletRun
     }
 
     /// <summary>
-    /// Scales the enemy hero's health by the encounter's multiplier (plus Bonus Health), and arms
-    /// Stronger Minions for this battle. Runs before passives register.
+    /// Scales the enemy hero's health by the encounter's multiplier (plus Bonus Health), adds its Bonus
+    /// Attack, and arms both sides' Stronger Minions for this battle. Runs before passives register.
     /// </summary>
     public static void ApplyEnemySetup(MinionController hero)
     {
         StopStrongerMinions();
 
         var encounter = CurrentEncounter;
-        if (!IsActive || encounter == null || hero == null || hero.modal == null) return;
+        if (!IsActive || encounter == null) return;
+
+        ArmStrongerMinions();
+
+        // A copy of the player takes the player's carried statline after passives register instead
+        // (RestoreMirrorHero), the same way the player's own hero does.
+        if (hero == null || hero.modal == null || _enemyMirror) return;
 
         int hp = EnemyStartingHealth(hero.modal.defHealth);
         hero.modal.defHealth = hp;
         hero.modal.health = hp;
+        hero.modal.attack = EnemyStartingAttack(hero.modal.attack);
 
         if (hero.view != null) hero.view.UpdateViewWithoutStatFlash(hero.modal);
+    }
 
-        var stronger = EnemyBonus(BonusEffect.StrongerMinions);
-        if (stronger != null && stronger.count > 0)
+    /// <summary>
+    /// Stronger Minions, for each side holding it: the buffs add up, and the longest run of summons wins
+    /// (two +1/+1 for 3 minions make +2/+2 for 3).
+    /// </summary>
+    private static void ArmStrongerMinions()
+    {
+        bool any = false;
+        foreach (var side in new[] { SelectionSide.Player, SelectionSide.Opponent })
         {
-            _strongerMinionsLeft = stronger.count;
-            _strongerMinionsBonus = stronger.amount;
-            GameManager.OnMinionSummoned += BuffEnemySummon;
+            int at = SideIndex(side);
+            foreach (var bonus in BonusesOf(side))
+            {
+                if (bonus == null || bonus.effect != BonusEffect.StrongerMinions || bonus.count <= 0) continue;
+                _strongerMinionsBonus[at] += bonus.amount;
+                _strongerMinionsLeft[at] = Mathf.Max(_strongerMinionsLeft[at], bonus.count);
+            }
+            any |= _strongerMinionsLeft[at] > 0;
         }
+
+        if (any) GameManager.OnMinionSummoned += BuffSummon;
     }
 
     private static void StopStrongerMinions()
     {
-        _strongerMinionsLeft = 0;
-        GameManager.OnMinionSummoned -= BuffEnemySummon;
+        for (int i = 0; i < 2; i++) _strongerMinionsLeft[i] = _strongerMinionsBonus[i] = 0;
+        GameManager.OnMinionSummoned -= BuffSummon;
     }
 
-    /// <summary>Stronger Minions: +N/+N on each of the enemy's first summons this battle.</summary>
-    private static void BuffEnemySummon(MinionController minion)
+    /// <summary>Stronger Minions: +N/+N on each of a side's first summons this battle.</summary>
+    private static void BuffSummon(MinionController minion)
     {
         var game = GameManager.Instance;
-        if (!IsActive || game == null || minion == null || minion.modal == null || minion.owner != game.opponent) return;
+        if (!IsActive || game == null || minion == null || minion.modal == null) return;
 
-        int bonus = _strongerMinionsBonus;
+        SelectionSide side;
+        if (minion.owner == game.player) side = SelectionSide.Player;
+        else if (minion.owner == game.opponent) side = SelectionSide.Opponent;
+        else return;
+
+        int at = SideIndex(side);
+        if (_strongerMinionsLeft[at] <= 0) return;
+
+        int bonus = _strongerMinionsBonus[at];
         minion.modal.attack += bonus;
         minion.modal.health += bonus;
         minion.modal.defHealth += bonus;
         if (minion.view != null) minion.view.UpdateView(minion.modal);
 
-        if (--_strongerMinionsLeft <= 0) StopStrongerMinions();
+        _strongerMinionsLeft[at]--;
+        if (_strongerMinionsLeft[0] <= 0 && _strongerMinionsLeft[1] <= 0) StopStrongerMinions();
     }
 
     /// <summary>
@@ -1440,10 +1836,27 @@ public static class GauntletRun
     /// </summary>
     public static void RestorePlayerHero(MinionController hero)
     {
-        if (!IsActive || _snapshot == null || hero == null || hero.modal == null) return;
+        if (!IsActive || _snapshot == null) return;
+        ApplyCarried(hero, fullHealth: false);
+    }
+
+    /// <summary>
+    /// A copy of the player (<see cref="IsMirrorBattle"/>) on the enemy's hero: the player's carried
+    /// statline and passive state, as <see cref="RestorePlayerHero"/> puts them on the player's -- but at
+    /// full health. Runs after passives register, for the same reason.
+    /// </summary>
+    public static void RestoreMirrorHero(MinionController hero)
+    {
+        if (!IsMirrorBattle || _snapshot == null) return;
+        ApplyCarried(hero, fullHealth: true);
+    }
+
+    private static void ApplyCarried(MinionController hero, bool fullHealth)
+    {
+        if (hero == null || hero.modal == null) return;
 
         hero.modal.defHealth = _snapshot.maxHealth;
-        hero.modal.health = Mathf.Clamp(_snapshot.health, 1, _snapshot.maxHealth);
+        hero.modal.health = fullHealth ? _snapshot.maxHealth : Mathf.Clamp(_snapshot.health, 1, _snapshot.maxHealth);
         if (Config.keepHeroAttack) hero.modal.attack = _snapshot.attack;
         else hero.modal.attack += _rewardAttack;
 
@@ -1461,7 +1874,13 @@ public static class GauntletRun
     }
 
     /// <summary>Records the player's hero as it ended the battle and advances the run.</summary>
-    public static void OnBattleWon(MinionController playerHero)
+    public static void OnBattleWon(MinionController playerHero) => WinBattle(playerHero, null);
+
+    /// <summary>
+    /// The run's side of a won battle. <paramref name="playerHero"/> null keeps the carried snapshot as it
+    /// is; <paramref name="stats"/> null reads the battle's stats off the live match (RecordBattle).
+    /// </summary>
+    private static void WinBattle(MinionController playerHero, MatchStats stats)
     {
         if (!IsActive || Outcome != RunOutcome.InProgress) return;
 
@@ -1492,7 +1911,7 @@ public static class GauntletRun
         // A new visit to the shop gets a new shelf.
         _shopItems = null;
 
-        RecordBattle(won: true, fought, baseXp, BattleCardsOwed);
+        RecordBattle(won: true, fought, baseXp, BattleCardsOwed, stats);
 
         // Coins are only worth paying while there is a shop left to spend them in.
         if (Outcome == RunOutcome.InProgress)
@@ -1510,10 +1929,10 @@ public static class GauntletRun
     /// ends -- the same moment, and the same object, the end-of-match panel then shows -- so the score
     /// that becomes XP is exactly the one on screen.
     /// </summary>
-    private static void RecordBattle(bool won, int encounterIndex, int baseXp, int battleCardsAtWin)
+    private static void RecordBattle(bool won, int encounterIndex, int baseXp, int battleCardsAtWin, MatchStats statsGiven = null)
     {
         var tracker = StatsTracker.Instance;
-        var stats = tracker != null ? CopyStats(tracker.BuildStats(won)) : null;
+        var stats = statsGiven ?? (tracker != null ? CopyStats(tracker.BuildStats(won)) : null);
 
         var enemy = encounterIndex >= 0 && encounterIndex < _enemies.Count ? _enemies[encounterIndex] : null;
         var record = new BattleRecord
@@ -1745,6 +2164,7 @@ public static class GauntletRun
             playerExtraPassives = PassiveKeys(_playerExtraPassives),
             rewardAttack = _rewardAttack,
             playerExtraStartingCards = _playerExtraStartingCards,
+            playerStartingMinions = CardKeys(_playerStartingMinions),
 
             coins = Coins,
             coinsOwed = CoinsOwed,
@@ -1792,6 +2212,7 @@ public static class GauntletRun
                 extraPassives = PassiveKeys(enemy.extraPassives),
                 startingMinion = CardKey(enemy.startingMinion),
                 weather = enemy.weather != null ? enemy.weather.name : null,
+                mirror = enemy.mirror,
             };
             foreach (var bonus in enemy.bonuses) save.bonuses.Add(BonusKey(bonus));
             data.enemies.Add(save);
@@ -1809,6 +2230,11 @@ public static class GauntletRun
                     sold = item.Sold,
                 });
         foreach (var bonus in _shopBonuses) data.shopBonuses.Add(BonusKey(bonus));
+        data.shopPicksOwed.AddRange(_shopPicksOwed);
+        data.hasActiveShopPick = ActiveShopPick >= 0;
+        data.activeShopPick = ActiveShopPick;
+
+        WriteLevels(data);
 
         data.battles.AddRange(_battles);
         return data;
@@ -1961,8 +2387,9 @@ public static class GauntletRun
         Passives(data.playerExtraPassives, _playerExtraPassives);
         _rewardAttack = data.rewardAttack;
         _playerExtraStartingCards = data.playerExtraStartingCards;
+        if (data.playerStartingMinions != null) Cards(data.playerStartingMinions, _playerStartingMinions);
 
-        Coins = GauntletConfigSO.EvenCoins(data.coins);
+        Coins =GauntletConfigSO.EvenCoins(data.coins);
         CoinsOwed = GauntletConfigSO.EvenCoins(data.coinsOwed);
         if (data.shopItems != null && data.shopItems.Count > 0)
         {
@@ -1978,6 +2405,15 @@ public static class GauntletRun
         }
         if (data.shopBonuses != null)
             foreach (var key in data.shopBonuses) _shopBonuses.Add(Required(key));
+
+        int ShopIndex(int index)
+        {
+            if (index < 0 || index >= _shopBonuses.Count) throw new SaveMismatchException($"shop pick {index} out of range");
+            return index;
+        }
+        if (data.shopPicksOwed != null)
+            foreach (var index in data.shopPicksOwed) _shopPicksOwed.Add(ShopIndex(index));
+        ActiveShopPick = data.hasActiveShopPick ? ShopIndex(data.activeShopPick) : -1;
 
         if (data.hasSnapshot)
         {
@@ -2000,6 +2436,7 @@ public static class GauntletRun
                 hero = HeroOf(save.hero),
                 startingMinion = Card(save.startingMinion),
                 weather = WeatherDatabaseSO.Load().GetByName(save.weather),
+                mirror = save.mirror,
             };
             Cards(save.deck, enemy.deck);
             foreach (var key in save.bonuses) enemy.bonuses.Add(Required(key));
@@ -2019,6 +2456,8 @@ public static class GauntletRun
 
         if (data.battles != null) _battles.AddRange(data.battles);
         _currentBattleRestarts = data.currentBattleRestarts;
+
+        ReadLevels(data, Required, Passive);
 
         // The enemy the next battle is against, for the Draft preview and the fight.
         if (Outcome == RunOutcome.InProgress && Hero != null && CurrentEncounter != null)
@@ -2133,6 +2572,34 @@ public static class GauntletRun
         else
         {
             for (int i = 0; i < count; i++) result.Add(pool[Rng.Range(0, pool.Count)]);
+        }
+        return result;
+    }
+
+    /// <summary>
+    /// Up to <paramref name="count"/> distinct entries of <paramref name="pool"/>, each draw picking among
+    /// those left in proportion to <paramref name="weight"/> (at least 1).
+    /// </summary>
+    private static List<T> TakeWeighted<T>(List<T> pool, int count, System.Func<T, int> weight)
+    {
+        var result = new List<T>(count);
+        var left = new List<T>(pool);
+
+        while (result.Count < count && left.Count > 0)
+        {
+            int total = 0;
+            foreach (var item in left) total += Mathf.Max(1, weight(item));
+
+            int roll = Rng.Range(0, total);
+            int at = 0;
+            for (; at < left.Count - 1; at++)
+            {
+                roll -= Mathf.Max(1, weight(left[at]));
+                if (roll < 0) break;
+            }
+
+            result.Add(left[at]);
+            left.RemoveAt(at);
         }
         return result;
     }

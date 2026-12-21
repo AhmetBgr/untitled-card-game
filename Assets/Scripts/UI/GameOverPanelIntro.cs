@@ -17,6 +17,15 @@ using UnityEngine;
 /// column beside it, so the column would be left sitting against one edge of an otherwise empty panel.
 /// It slides to the middle instead (<see cref="statsCentreOffset"/>).
 ///
+/// A run's battle that hands out nothing -- a loss, the battle that decides the run, a win with nothing
+/// owed -- leaves the same gap on the Result tab, laid out with the rewards column on its right. There
+/// the whole column the rewards sit beside moves to the middle by the same offset
+/// (<see cref="SetRewardsShown"/>).
+///
+/// The battle that wins the run plays the title the same way, but the tabs wait off screen after it: the
+/// Victory Achieved panel (<see cref="GauntletVictoryPanel"/>) comes up on its own once the title has
+/// risen, and its Resume brings the bar and the opening tab in.
+///
 /// <see cref="PopupManager.OpenPopup"/> drives this in place of its own scale-in: a panel carrying this
 /// component is opened at full size and faded in, so each piece can travel on its own.
 ///
@@ -54,6 +63,12 @@ public class GameOverPanelIntro : MonoBehaviour
              "milestone track under it and no rewards beside it, it belongs in the middle.")]
     [SerializeField] private Vector2 statsCentreOffset = new Vector2(209f, 0f);
 
+    [Header("Run won")]
+    [Tooltip("Shown once the title has risen, when the battle just won has won the run, ahead of the " +
+             "tabs: they wait off screen until its Resume. Left empty, the one under this panel is used; " +
+             "with none, a won run enters like any other battle.")]
+    [SerializeField] private GauntletVictoryPanel victoryPanel;
+
     [Header("Timing")]
     [Tooltip("The panel fading up under the title's pop.")]
     [SerializeField] private float fadeDuration = 0.25f;
@@ -84,6 +99,10 @@ public class GameOverPanelIntro : MonoBehaviour
     private readonly List<CanvasGroup> _titleGroups = new List<CanvasGroup>();
     private GameOverTabs _tabs;
     private bool _collected;
+
+    /// <summary>The panel the rewards column sits in (the Result tab's), and where it is authored.</summary>
+    private RectTransform _rewardsColumn;
+    private Vector2 _rewardsColumnHome;
 
     /// <summary>
     /// The tab bar owns the panels, so the entrance leaves them alone and plays the title only. Outside a
@@ -163,7 +182,14 @@ public class GameOverPanelIntro : MonoBehaviour
 
         // The bar poses itself either way: in a run it drops in as the title rises, and outside one it
         // hides and puts the plain panel's own tab up, which is the panel this entrance then assembles.
-        if (_tabs != null) _tabs.PlayEntrance(delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold);
+        // A won run holds it off screen instead, behind the Victory Achieved panel, until its Resume.
+        bool victory = victoryPanel != null && RunWon && Application.isPlaying;
+        if (_tabs != null)
+        {
+            if (victory) _tabs.PoseEntrance();
+            else _tabs.PlayEntrance(delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold);
+        }
+        if (victory) _sequence.AppendCallback(() => victoryPanel.Show(EnterAfterVictory));
 
         if (!TabsOwnPanels)
             foreach (var piece in _pieces)
@@ -184,9 +210,36 @@ public class GameOverPanelIntro : MonoBehaviour
         if (_tabs != null) _tabs.ShowAtOnce();
     }
 
+    /// <summary>
+    /// Whether this ending's rewards column is up, once the panel has been opened. In a run, the panel
+    /// the column sits in is moved to the middle by <see cref="statsCentreOffset"/> when it is not, and
+    /// put back where it is authored when it is. Only that panel moves, never its children: those are the
+    /// Result tab's pieces, which the bar slides about from homes of its own.
+    /// </summary>
+    public void SetRewardsShown(bool shown)
+    {
+        Collect();
+        if (_rewardsColumn == null) return;
+
+        // Outside a run the stats column is centred piece by piece, in Play.
+        bool centred = GauntletRun.IsActive && !shown;
+        _rewardsColumn.anchoredPosition = centred ? _rewardsColumnHome + statsCentreOffset : _rewardsColumnHome;
+    }
+
+    /// <summary>The battle just fought was the run's last, and it was won.</summary>
+    private static bool RunWon => GauntletRun.IsActive && GauntletRun.Outcome == GauntletRun.RunOutcome.Won;
+
+    /// <summary>The Victory Achieved panel resumed: the review comes in the way it does after any battle.</summary>
+    private void EnterAfterVictory()
+    {
+        if (_tabs != null) _tabs.PlayEntrance(0f);
+    }
+
     /// <summary>Drops the entrance where it stands. The next <see cref="Play"/> poses everything again.</summary>
     public void Stop()
     {
+        if (victoryPanel != null) victoryPanel.Hide();
+
         if (_sequence != null)
         {
             _sequence.Kill();
@@ -240,6 +293,7 @@ public class GameOverPanelIntro : MonoBehaviour
         _rect = (RectTransform)transform;
 
         _tabs = GetComponentInChildren<GameOverTabs>(true);
+        if (victoryPanel == null) victoryPanel = GetComponentInChildren<GauntletVictoryPanel>(true);
 
         if (titles != null)
             foreach (var title in titles)
@@ -253,11 +307,21 @@ public class GameOverPanelIntro : MonoBehaviour
                 Add(part, -1f, centresOutsideRun: true);
 
         // Added to the scene's instance of the panel, so a prefab reference to either is impossible.
-        var track = GetComponentInChildren<BattleXpTrack>(true);
-        if (track != null) Add(track.transform as RectTransform, -1f, centresOutsideRun: false);
+        // Both progression strips (levels, milestones) when the panel carries both: only one is ever up.
+        foreach (var track in GetComponentsInChildren<BattleXpTrack>(true))
+            Add(track.transform as RectTransform, -1f, centresOutsideRun: false);
 
         var rewards = GetComponentInChildren<BattleRewardsPanel>(true);
-        if (rewards != null) Add(rewards.transform as RectTransform, 1f, centresOutsideRun: false);
+        if (rewards != null)
+        {
+            Add(rewards.transform as RectTransform, 1f, centresOutsideRun: false);
+
+            if (rewards.transform.parent != transform && rewards.transform.parent is RectTransform column)
+            {
+                _rewardsColumn = column;
+                _rewardsColumnHome = column.anchoredPosition;
+            }
+        }
     }
 
     /// <summary>What fades a title out as it rises. Added on demand, so nothing has to be authored for it.</summary>

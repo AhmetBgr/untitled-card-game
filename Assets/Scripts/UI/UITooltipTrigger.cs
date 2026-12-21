@@ -16,6 +16,10 @@ public class UITooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
              "PassiveSelectionController), since a prefab cannot reference a scene object.")]
     [SerializeField] private Transform point;
 
+    [Tooltip("Hang the tooltip under this element, centred, instead of beside it: for an element at the " +
+             "top of the screen (the versus intro's weather). Ignored when Point is set.")]
+    [SerializeField] private bool below;
+
     /// <summary>The panel this element showed its text on, so the exit hides that one.</summary>
     private UITooltip _shown;
 
@@ -38,6 +42,7 @@ public class UITooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
         if (_shown == null) return;
 
         if (point != null) _shown.ShowAt(message, point);
+        else if (below) _shown.ShowBelow(message, (RectTransform)transform);
         else _shown.Show(message, (RectTransform)transform);
     }
 

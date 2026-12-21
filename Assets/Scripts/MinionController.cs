@@ -112,6 +112,10 @@ public class MinionController : MonoBehaviour
     // here and fades; everything else about how it looks lives in the FloatingTextConfig style it's given.
     public Vector3 floatingTextOffset = Vector3.zero;
 
+    // What the board popup says when a hero's Dodge passive makes an attack miss, and its FloatingTextConfig preset.
+    private const string DodgedPopupText = "Dodged!";
+    private const string DodgedPopupStyle = "info";
+
     public SelectionType SelectionType { get => SelectionType.Minion; }
     // Set by GameManager the moment it queues this minion's OnDeath trigger, cleared once that trigger has
     // finished resolving. While it is up, DestroySelf holds off — see the comment there.
@@ -817,13 +821,26 @@ public class MinionController : MonoBehaviour
         int counterAttack = chosen.modal.attack;
         // Lunge plays 20% faster (duration / 1.2).
         transform.DOPunchPosition(dir*0.2f, 0.5f / 1.2f, vibrato: 1).SetEase(Ease.InOutBack).SetDelay(0.5f);
-        chosen.TakeDamage(modal.attack, modal.range >= 2 ? DamageSource.Ranged : DamageSource.Melee);
-        chosen.transform.DOPunchPosition(dir * 0.03f, 0.15f, vibrato: 5).SetDelay(0.75f);
+
+        bool chosenIsHero = chosen.owner != null && chosen == chosen.owner.hero;
+
+        // A struck hero may carry a Dodge passive (the Rogue's Evasion): the blow misses outright, so no
+        // damage and no took-damage triggers. The hero sidesteps instead of flinching.
+        if (chosenIsHero && GameManager.Instance.HeroDodgesAttack(chosen))
+        {
+            chosen.ShowFloatingText(DodgedPopupText, DodgedPopupStyle);
+            Vector3 side = new Vector3(-dir.y, dir.x, 0f);
+            chosen.transform.DOPunchPosition(side * 0.15f, 0.3f, vibrato: 1).SetDelay(0.6f);
+        }
+        else
+        {
+            chosen.TakeDamage(modal.attack, modal.range >= 2 ? DamageSource.Ranged : DamageSource.Melee);
+            chosen.transform.DOPunchPosition(dir * 0.03f, 0.15f, vibrato: 5).SetDelay(0.75f);
+        }
 
         // A struck hero may carry a passive that cancels its counter-attack (e.g. the defensive summoner).
         // noCounter is set by triggered "reaction" shots (e.g. the Repaired Crossbow's auto-attack) that
         // fire without exposing the attacker to retaliation.
-        bool chosenIsHero = chosen.owner != null && chosen == chosen.owner.hero;
         bool suppressCounter = noCounter || (chosenIsHero && GameManager.Instance.HeroSuppressesCounterAttack(chosen));
 
         if (RangeUtility.IsInRange(chosen, this) && !suppressCounter) // target retaliates if attacker is in ITS range

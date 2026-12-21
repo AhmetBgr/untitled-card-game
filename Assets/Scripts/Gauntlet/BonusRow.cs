@@ -14,8 +14,9 @@ public class BonusRow : MonoBehaviour
     [SerializeField] private TextMeshProUGUI text;
     [SerializeField] private string nameColor = "#FFD36B";
 
-    public void Show(BonusSO bonus, int stacks) =>
-        Show(GauntletRun.BonusName(bonus), GauntletRun.BonusDescription(bonus), stacks);
+    /// <param name="side">Whose bonus it is, for the wording that names something of that side's.</param>
+    public void Show(BonusSO bonus, int stacks, SelectionSide side) =>
+        Show(GauntletRun.BonusName(bonus), GauntletRun.BonusDescription(bonus, side), stacks);
 
     /// <summary>Anything named, worded like a bonus: "Name x2: what it does".</summary>
     public void Show(string name, string description, int stacks)
@@ -27,8 +28,8 @@ public class BonusRow : MonoBehaviour
     }
 
     /// <summary>
-    /// Fills <paramref name="list"/> with one row per bonus, cloning <paramref name="prefab"/> into
-    /// <paramref name="rows"/> as more are needed and hiding the spares. Returns how many rows are showing.
+    /// Fills <paramref name="list"/> with one row per bonus of an enemy, cloning <paramref name="prefab"/>
+    /// into <paramref name="rows"/> as more are needed and hiding the spares. Returns how many rows are showing.
     /// </summary>
     public static int Fill(RectTransform list, BonusRow prefab, List<BonusRow> rows,
         IReadOnlyList<BonusSO> bonuses)
@@ -51,7 +52,7 @@ public class BonusRow : MonoBehaviour
 
             int stacks = 0;
             foreach (var b in bonuses) if (b == listed[i]) stacks++;
-            rows[i].Show(listed[i], stacks);
+            rows[i].Show(listed[i], stacks, SelectionSide.Opponent);
         }
         return listed.Count;
     }

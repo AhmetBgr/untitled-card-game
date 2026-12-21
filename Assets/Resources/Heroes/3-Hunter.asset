@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: 3-Hunter
   m_EditorClassIdentifier: 
   actionHolder: {fileID: 11400000, guid: 1f779a62abab5c049b5462640f34ddf7, type: 2}
-  minionArt: {fileID: 21300000, guid: 83eb8f595f282e942be332309e33200d, type: 3}
-  cardArt: {fileID: 21300000, guid: 83eb8f595f282e942be332309e33200d, type: 3}
+  minionArt: {fileID: -28843123, guid: 83eb8f595f282e942be332309e33200d, type: 3}
+  cardArt: {fileID: 5785590968641933718, guid: 83eb8f595f282e942be332309e33200d, type: 3}
   cardName: Hunter
   desc: When damaged, deal 2 damage to a random enemy minion on the enemy's spawn
     tile.
@@ -27,6 +27,7 @@ MonoBehaviour:
   canMove: 1
   canAttack: 1
   canAttackManually: 1
+  attacksPerTurn: 1
   type: 0
   selectionIntent: 0
   aiIntent: 0
@@ -35,7 +36,7 @@ MonoBehaviour:
   upgradedVersion: {fileID: 0}
   normalVersion: {fileID: 0}
   isUpgraded: 0
-  defHealth: 13
+  defHealth: 14
   OnPlay:
     m_PersistentCalls:
       m_Calls: []
@@ -49,6 +50,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   OnAnyMinionSummoned:
+    m_PersistentCalls:
+      m_Calls: []
+  OnThisMinionSummoned:
     m_PersistentCalls:
       m_Calls: []
   OnOwnerDrewCard:

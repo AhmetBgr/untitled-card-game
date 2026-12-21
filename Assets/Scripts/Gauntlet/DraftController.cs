@@ -225,7 +225,8 @@ public class DraftController : MonoBehaviour
 
         if (GauntletRun.Outcome != GauntletRun.RunOutcome.InProgress) ShowResult();
         else if (GauntletRun.Hero == null) ShowHeroPick();
-        else if (GauntletRun.PendingPerkPick) ShowPerkPick();
+        else if (GauntletRun.PendingPerkPick || (!GauntletRun.PendingBattleReward && GauntletRun.BeginShopPick() && GauntletRun.PendingPerkPick))
+            ShowPerkPick();
         // Cards a won battle still owes become a draft step here, the rewards panel having been left
         // without taking them; BeginBattleCardPicks is what turns them into one.
         else if (GauntletRun.PendingPicks > 0 || GauntletRun.BeginBattleCardPicks()) ShowCardPick();
@@ -382,6 +383,7 @@ public class DraftController : MonoBehaviour
         && GauntletRun.PendingPicks == 0
         && !GauntletRun.PendingPerkPick
         && !GauntletRun.PendingBattleReward
+        && !GauntletRun.HasShopPickOwed
         && !GauntletRun.HasUnclaimedMilestone;
 
     // ---------------------------------------------------------------- Milestones

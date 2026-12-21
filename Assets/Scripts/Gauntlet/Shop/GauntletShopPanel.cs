@@ -34,6 +34,14 @@ public class GauntletShopPanel : MonoBehaviour
     [Tooltip("The display-only card a card item shows (CardPreview Variant).")]
     [SerializeField] private GameObject cardPrefab;
 
+    [Header("Rest")]
+    [Tooltip("The Rest slot: one fixed item, bound to the shop pool's Rest entry rather than cloned. " +
+             "Outside the bonus list, so it never counts as a bonus slot.")]
+    [SerializeField] private ShopItemView restView;
+    [Tooltip("The Rest slot's whole block: shown only while the shop is open and stocks a Rest.")]
+    [SerializeField] private GameObject restRoot;
+    [SerializeField] private string fullHealthMessage = "Your hero is already at full health.";
+
     [Header("Locked")]
     [Tooltip("Hidden while the shop is still locked: the shelves.")]
     [SerializeField] private GameObject[] hiddenWhileLocked;
@@ -56,6 +64,7 @@ public class GauntletShopPanel : MonoBehaviour
 
     private readonly List<ShopItemView> _views = new List<ShopItemView>();
     private IReadOnlyList<ShopItem> _shownStock;
+    private ShopItem _restItem;
 
     private void OnEnable() => GauntletRun.CoinsChanged += OnCoinsChanged;
     private void OnDisable() => GauntletRun.CoinsChanged -= OnCoinsChanged;
@@ -81,6 +90,7 @@ public class GauntletShopPanel : MonoBehaviour
 
         if (!open)
         {
+            if (restRoot != null) restRoot.SetActive(false);
             int wins = GauntletRun.WinsUntilShop;
             string notice = wins <= 0 ? closedMessage : wins == 1 ? lockedMessageOne : string.Format(lockedMessage, wins);
             if (lockedText != null) lockedText.text = notice;
@@ -91,6 +101,7 @@ public class GauntletShopPanel : MonoBehaviour
         var stock = GauntletRun.GetShopItems(BonusSlotCount());
         if (!ReferenceEquals(stock, _shownStock)) Rebuild(stock);
 
+        if (restRoot != null) restRoot.SetActive(_restItem != null);
         RefreshItems();
         SetMessage(stock.Count > 0 ? welcomeMessage : emptyMessage);
     }
@@ -101,9 +112,19 @@ public class GauntletShopPanel : MonoBehaviour
             if (view != null) Destroy(view.gameObject);
         _views.Clear();
         _shownStock = stock;
+        _restItem = null;
 
         foreach (var item in stock)
         {
+            // The Rest item goes to its fixed slot, not into the bonus list.
+            if (GauntletRun.IsRestItem(item) && restView != null)
+            {
+                _restItem = item;
+                restView.gameObject.SetActive(true);
+                restView.Bind(item, cardPrefab, OnBuy);
+                continue;
+            }
+
             bool isCard = item.Kind == ShopItemKind.Card;
             var template = isCard ? cardTemplate : bonusTemplate;
             var parent = isCard ? cardList : bonusList;
@@ -146,6 +167,7 @@ public class GauntletShopPanel : MonoBehaviour
     {
         foreach (var view in _views)
             if (view != null) view.Refresh();
+        if (_restItem != null && restView != null) restView.Refresh();
     }
 
     private void OnBuy(ShopItemView view)
@@ -157,6 +179,13 @@ public class GauntletShopPanel : MonoBehaviour
         {
             view.PlayRefused();
             SetMessage(cantAffordMessage);
+            return;
+        }
+
+        if (GauntletRun.IsRestItem(item) && !GauntletRun.HeroIsHurt)
+        {
+            view.PlayRefused();
+            SetMessage(fullHealthMessage);
             return;
         }
 

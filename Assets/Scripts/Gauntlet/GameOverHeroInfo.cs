@@ -11,7 +11,7 @@ using UnityEngine.Serialization;
 /// The hero panel and deck list are the Draft scene's own layouts (Assets/Prefabs/UI/Draft) nested under
 /// the panel, filled with the same helpers the run's loadout fills its own with
 /// (<see cref="GauntletHeroPanelView.ShowRunHero"/>, <see cref="GauntletDeckList"/>). The bonuses block
-/// is one <see cref="BonusRow"/> per reward, cloned from the Draft scene's row prefab; a run with no
+/// is one collapsed <see cref="BonusIcon"/> per reward, scattered over the list's area; a run with no
 /// lasting reward yet hides the block altogether. Anything authored under the deck list or the bonuses
 /// list is a preview and is cleared on the first fill.
 ///
@@ -31,14 +31,15 @@ public class GameOverHeroInfo : MonoBehaviour
     [Tooltip("The whole bonuses block, header included: hidden when the run has no lasting reward yet.")]
     [FormerlySerializedAs("blessingsRoot")]
     [SerializeField] private GameObject bonusesRoot;
-    [Tooltip("Where the reward rows go, one per reward. Anything authored under it is a preview, cleared on the first fill.")]
+    [Tooltip("Where the bonus icons are scattered, one per bonus, over its ScatterArea. Anything authored " +
+             "under it is a preview, cleared on the first fill.")]
     [FormerlySerializedAs("blessingList")]
     [SerializeField] private RectTransform bonusList;
-    [FormerlySerializedAs("blessingRowPrefab")]
-    [SerializeField] private BonusRow bonusRowPrefab;
+    [Tooltip("The collapsed bonus (BonusCollapsed): its icon, with the name and description on hover.")]
+    [SerializeField] private BonusIcon bonusIconPrefab;
 
     private readonly List<CardButtonHandler> _deckEntries = new List<CardButtonHandler>();
-    private readonly List<BonusRow> _rows = new List<BonusRow>();
+    private readonly List<BonusIcon> _icons = new List<BonusIcon>();
     private bool _initialised;
 
     /// <summary>
@@ -52,9 +53,15 @@ public class GameOverHeroInfo : MonoBehaviour
 
         GauntletDeckList.ClearPlaceholders(deckEntryTemplate);
 
+        // The authored previews go at once: Destroy only lands at the end of the frame, and the area
+        // lays out its active children, so a fill in this same frame would make room for them too.
         if (bonusList != null)
             for (int i = bonusList.childCount - 1; i >= 0; i--)
-                Destroy(bonusList.GetChild(i).gameObject);
+            {
+                var preview = bonusList.GetChild(i).gameObject;
+                preview.SetActive(false);
+                Destroy(preview);
+            }
     }
 
     /// <summary>Brings the hero, its deck and its rewards up to date with the run as it stands.</summary>
@@ -71,7 +78,7 @@ public class GameOverHeroInfo : MonoBehaviour
         hero?.ShowRunHero();
         GauntletDeckList.Refresh(deckHeaderText, deckEntryTemplate, _deckEntries, GauntletRun.Deck);
 
-        int rows = GauntletPlayerBonuses.Fill(bonusList, bonusRowPrefab, _rows);
-        if (bonusesRoot != null) bonusesRoot.SetActive(rows > 0);
+        int shown = GauntletPlayerBonuses.Fill(bonusList, bonusIconPrefab, _icons);
+        if (bonusesRoot != null) bonusesRoot.SetActive(shown > 0);
     }
 }

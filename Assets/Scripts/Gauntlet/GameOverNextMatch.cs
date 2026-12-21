@@ -9,9 +9,9 @@ using UnityEngine.Serialization;
 /// The Battles tab of the end-of-match panel: the run's encounters, any of which can be read.
 ///
 /// It is the Draft scene's own opponent briefing (Assets/Prefabs/UI/Draft/OpponentInfo) nested under the
-/// end-of-match panel: the enemy hero, and the bonuses it fights with, one row each
-/// (<see cref="BonusRow"/>, cloned from Assets/Prefabs/UI/Draft/BonusRow). An enemy with no
-/// bonuses hides the bonuses block altogether.
+/// end-of-match panel: the enemy hero, and the bonuses it fights with, one collapsed icon each scattered
+/// over the bonuses area (<see cref="BonusIcon"/>, cloned from Assets/Prefabs/UI/BonusCollapsed). An
+/// enemy with no bonuses hides the bonuses block altogether.
 ///
 /// The battle track's skulls pick the fight shown, past or future -- every enemy is rolled at the hero
 /// pick. Each skull shows the run as it stands (beaten ones crossed out and greyed,
@@ -52,11 +52,11 @@ public class GameOverNextMatch : MonoBehaviour
     [Tooltip("The whole bonuses block, header included: hidden when the enemy has none.")]
     [FormerlySerializedAs("blessingsRoot")]
     [SerializeField] private GameObject bonusesRoot;
-    [Tooltip("Where the bonus rows go, one per bonus. Anything authored under it is a preview, cleared on open.")]
+    [Tooltip("Where the bonus icons are scattered, one per bonus, over its ScatterArea. Anything authored under it is a preview, cleared on open.")]
     [FormerlySerializedAs("blessingList")]
     [SerializeField] private RectTransform bonusList;
-    [FormerlySerializedAs("blessingRowPrefab")]
-    [SerializeField] private BonusRow bonusRowPrefab;
+    [Tooltip("The collapsed bonus (BonusCollapsed): its icon, with the name and description on hover.")]
+    [SerializeField] private BonusIcon bonusIconPrefab;
 
     [Header("Battle track")]
     [Tooltip("One per encounter, in order. Clicking a skull shows that fight.")]
@@ -67,12 +67,12 @@ public class GameOverNextMatch : MonoBehaviour
     [Header("Slide")]
     [Tooltip("Leave and come back by the screen's left edge.")]
     [SerializeField] private RectTransform[] slideLeft;
-    [Tooltip("Leave and come back by the screen's right edge, along with every bonus row, each on its own turn.")]
+    [Tooltip("Leave and come back by the screen's right edge, along with every bonus icon, each on its own turn.")]
     [SerializeField] private RectTransform[] slideRight;
     [Tooltip("Slide each half's pieces one after another, outer-most first out and last in, instead of all at once.")]
     [SerializeField] private bool cascade = true;
 
-    private readonly List<BonusRow> _rows = new List<BonusRow>();
+    private readonly List<BonusIcon> _icons = new List<BonusIcon>();
     // The layout the sliding pieces sit in: off while they move.
     private readonly List<Behaviour> _layout = new List<Behaviour>();
     private Sequence _slide;
@@ -95,9 +95,15 @@ public class GameOverNextMatch : MonoBehaviour
         if (_initialised) return;
         _initialised = true;
 
+        // The authored previews go at once: Destroy only lands at the end of the frame, and the area
+        // lays out its active children, so a fill in this same frame would make room for them too.
         if (bonusList != null)
             for (int i = bonusList.childCount - 1; i >= 0; i--)
-                Destroy(bonusList.GetChild(i).gameObject);
+            {
+                var preview = bonusList.GetChild(i).gameObject;
+                preview.SetActive(false);
+                Destroy(preview);
+            }
 
         CollectLayout(Parents(slideLeft));
         CollectLayout(Parents(slideRight));
@@ -191,10 +197,10 @@ public class GameOverNextMatch : MonoBehaviour
 
     private List<RectTransform> LeftPieces() => Showing(slideLeft, null);
 
-    /// <summary>The right half: its authored pieces, and every bonus row showing.</summary>
-    private List<RectTransform> RightPieces() => Showing(slideRight, _rows);
+    /// <summary>The right half: its authored pieces, and every bonus icon showing.</summary>
+    private List<RectTransform> RightPieces() => Showing(slideRight, _icons);
 
-    private static List<RectTransform> Showing(RectTransform[] pieces, List<BonusRow> rows)
+    private static List<RectTransform> Showing(RectTransform[] pieces, List<BonusIcon> rows)
     {
         var showing = new List<RectTransform>();
         if (pieces != null)
@@ -353,10 +359,10 @@ public class GameOverNextMatch : MonoBehaviour
         }
     }
 
-    /// <summary>One row per bonus; a stacked one (Extra Passive) once, with a count. None hides the block.</summary>
+    /// <summary>One icon per bonus; a stacked one (Extra Passive) once, with a count. None hides the block.</summary>
     private void ShowBonuses(IReadOnlyList<BonusSO> bonuses)
     {
-        int shown = BonusRow.Fill(bonusList, bonusRowPrefab, _rows, bonuses);
+        int shown = BonusIcon.Fill(bonusList, bonusIconPrefab, _icons, bonuses, SelectionSide.Opponent);
         if (bonusesRoot != null) bonusesRoot.SetActive(shown > 0);
     }
 

@@ -67,10 +67,27 @@ public class GauntletSaveData
 
     public List<MilestoneSave> milestones = new List<MilestoneSave>();
 
+    // ---------------------------------------------------------------- Levels
+    /// <summary>One per level-up, in order. Older saves read empty: every level-up is then unclaimed.</summary>
+    public List<LevelSave> levels = new List<LevelSave>();
+
+    /// <summary>A level-up's bonus pick is open, offering <see cref="bonusOptions"/>.</summary>
+    public bool pendingLevelBonusPick;
+
+    /// <summary>The level-up whose pick is running: the one at <see cref="activeLevel"/>.</summary>
+    public bool hasActiveLevel;
+    public int activeLevel;
+
+    public List<string> bonusOptions = new List<string>();
+    public bool hasBonusOptions;
+
     public List<string> playerOwnPassives = new List<string>();
     public List<string> playerExtraPassives = new List<string>();
     public int rewardAttack;
     public int playerExtraStartingCards;
+
+    /// <summary>The minions the player's Starting Minion bonuses rolled, by card key. Older saves read empty.</summary>
+    public List<string> playerStartingMinions = new List<string>();
 
     public bool hasSnapshot;
     public HeroSnapshotSave snapshot = new HeroSnapshotSave();
@@ -87,6 +104,13 @@ public class GauntletSaveData
 
     /// <summary>Bonuses bought in the shop, in the order they were bought, by asset name.</summary>
     public List<string> shopBonuses = new List<string>();
+
+    /// <summary>Bought bonuses whose pick is owed and not begun, by index into <see cref="shopBonuses"/>.</summary>
+    public List<int> shopPicksOwed = new List<int>();
+
+    /// <summary>A bought bonus's pick is running: the one at <see cref="activeShopPick"/>.</summary>
+    public bool hasActiveShopPick;
+    public int activeShopPick;
 
     // ---------------------------------------------------------------- Enemies
     /// <summary>One per encounter, all rolled when the hero is picked.</summary>
@@ -115,6 +139,23 @@ public class MilestoneSave
     public bool claimed;
     public List<string> cardOptions = new List<string>();
     public bool hasCardOptions;
+    public List<string> perkOptions = new List<string>();
+    public bool hasPerkOptions;
+}
+
+[Serializable]
+public class LevelSave
+{
+    public bool claimed;
+
+    /// <summary>The bonus a Bonus Choice level-up was taken for, by asset name; empty otherwise.</summary>
+    public string takenBonus;
+
+    /// <summary>The perk a Perk Choice level-up was taken for, by asset name; empty otherwise.</summary>
+    public string takenPerk;
+
+    public List<string> bonusOptions = new List<string>();
+    public bool hasBonusOptions;
     public List<string> perkOptions = new List<string>();
     public bool hasPerkOptions;
 }
@@ -150,6 +191,9 @@ public class EnemySave
 
     /// <summary>The battle's weather, by asset name; empty for a clear sky (or a save from before weather).</summary>
     public string weather;
+
+    /// <summary>A copy of the player: the fields above are refilled from the player as it is loaded.</summary>
+    public bool mirror;
 }
 
 [Serializable]
@@ -178,7 +222,10 @@ public class ResultsSave
 [Serializable]
 public class TakenRowSave
 {
-    /// <summary>Index into the milestones, -1 for the won battle's card row, or -2 for its coin row.</summary>
+    /// <summary>
+    /// Index into the milestones, -1 for the won battle's card row, -2 for its coin row, or -10 minus its
+    /// index into <see cref="GauntletSaveData.shopBonuses"/> for a bought bonus's pick.
+    /// </summary>
     public int milestone;
     public string label;
 }

@@ -7,7 +7,8 @@ using UnityEngine.UI;
 /// The battle's weather on the HUD: its icon, a badge (a turn countdown, a strike chance...) and the
 /// shared <see cref="UITooltip"/> with its name, rules text and live status while hovered.
 ///
-/// Authored in the Game scene under UICanvas, inactive, just above CardPlayArea: above it so the icon gets
+/// One prefab (Prefabs/UI/WeatherHUD) serves the HUD and the versus intro. The HUD's instance sits in the
+/// Game scene under UICanvas, inactive, just above CardPlayArea: above it so the icon gets
 /// the pointer for its tooltip (CardPlayArea is a full-screen drop target), below every panel and popup.
 /// <see cref="WeatherSystem"/> shows it when the battle has a weather and keeps it up to date; a clear-sky
 /// battle leaves it hidden.
@@ -38,9 +39,28 @@ public class WeatherHudView : MonoBehaviour
     private WeatherSO _weather;
     private string _shownBadge;
 
-    /// <summary>The weather view in the open scene (it starts inactive), or null.</summary>
-    public static WeatherHudView Find() =>
-        FindFirstObjectByType<WeatherHudView>(FindObjectsInactive.Include);
+    // The scale the view is authored at (the prefab is shrunk through it): the pop-in grows back to it.
+    private Vector3 _restScale;
+    private bool _restScaleKnown;
+    private Vector3 RestScale
+    {
+        get
+        {
+            if (!_restScaleKnown) { _restScale = transform.localScale; _restScaleKnown = true; }
+            return _restScale;
+        }
+    }
+
+    /// <summary>
+    /// The HUD's weather view in the open scene (it starts inactive), or null. The versus intro's copy
+    /// (<see cref="VersusIntro"/>) is not it: that one is driven by the intro itself.
+    /// </summary>
+    public static WeatherHudView Find()
+    {
+        foreach (var view in FindObjectsByType<WeatherHudView>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (view.GetComponentInParent<VersusIntro>(true) == null) return view;
+        return null;
+    }
 
     /// <summary>Puts <paramref name="weather"/> on the HUD and pops it in.</summary>
     public void Show(WeatherSO weather)
@@ -65,10 +85,11 @@ public class WeatherHudView : MonoBehaviour
         }
         if (badge != null) badge.gameObject.SetActive(false);
 
+        var restScale = RestScale; // read before the pop-in zeroes the scale
         gameObject.SetActive(true);
         transform.DOKill();
         transform.localScale = Vector3.zero;
-        transform.DOScale(1f, popInDuration).SetEase(Ease.OutBack).SetDelay(popInDelay).SetLink(gameObject);
+        transform.DOScale(restScale, popInDuration).SetEase(Ease.OutBack).SetDelay(popInDelay).SetLink(gameObject);
     }
 
     public void Hide()

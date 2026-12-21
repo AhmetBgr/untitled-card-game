@@ -22,7 +22,8 @@ public enum HeroPassiveTrigger
 
 public enum HeroArchetype
 {
-    None, Berserker, Summoner, Necromancer, Thief, Hunter, Gambler, Witch, Priest
+    // Append only: archetype is serialized by index, so inserting would remap every hero asset.
+    None, Berserker, Summoner, Necromancer, Thief, Hunter, Gambler, Witch, Priest, Rogue
 }
 
 /// <summary>Which side a triggering minion must be on, relative to the hero that owns the passive.</summary>

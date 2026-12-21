@@ -11,8 +11,8 @@ using UnityEngine.Serialization;
 /// the fight, each with its bonuses -- the enemy's rolled ones above it, the player's lasting milestone
 /// rewards under it -- split by the versus separator, over the freshly loaded board.
 ///
-/// It comes in with a cascade: each hero slides on from its own edge of the screen with its bonus rows
-/// following one by one, while the separator scales up through a slight turn. A click anywhere sends it
+/// It comes in with a cascade: each hero slides on from its own edge of the screen with its bonus icons
+/// (collapsed, scattered over each side's bonus area) following one by one, while the separator scales up through a slight turn. A click anywhere sends it
 /// away: everything fades except the hero portraits and the filled passive chips, which fly onto the
 /// board's own hero and passive indicators. Those are kept invisible until their copy lands and take
 /// over in the same frame, so the portrait seems to settle into the board.
@@ -39,45 +39,32 @@ public class VersusIntro : MonoBehaviour
     [SerializeField] private RectTransform opponentPanel;
     [SerializeField] private RectTransform separator;
 
-    [Tooltip("The player's lasting milestone rewards, top-anchored under its hero.")]
+    [Tooltip("The player's lasting milestone rewards, under its hero: the area (ScatterArea) its bonus " +
+             "icons are scattered over.")]
     [FormerlySerializedAs("playerBlessings")]
     [SerializeField] private RectTransform playerBonuses;
 
-    [Tooltip("The enemy's bonuses, bottom-anchored above its hero.")]
+    [Tooltip("The enemy's bonuses, above its hero: the area (ScatterArea) its bonus icons are scattered over.")]
     [FormerlySerializedAs("opponentBlessings")]
     [SerializeField] private RectTransform opponentBonuses;
 
-    [FormerlySerializedAs("blessingRowPrefab")]
-    [SerializeField] private BonusRow bonusRowPrefab;
+    [Tooltip("The collapsed bonus (BonusCollapsed): its icon, with the name and description on hover.")]
+    [SerializeField] private BonusIcon bonusIconPrefab;
 
-    [Tooltip("The Proceed button that starts the match: the same crossed-swords button the run's draft " +
-             "ends on (ProceedPromptButton). This is what is faded up and pulsed once the match-up has " +
-             "finished arriving.")]
+    [Tooltip("\"Click anywhere to proceed\", bottom centre: faded up and pulsed once the match-up has " +
+             "finished arriving. A click anywhere counts from when it is fully up.")]
     [SerializeField] private CanvasGroup clickLabel;
 
-    [Tooltip("The button inside that prompt. It is the only way on -- a click anywhere else does " +
-             "nothing -- and it stays dead until the prompt has finished fading up.")]
-    [SerializeField] private Button proceedButton;
+    [Tooltip("The battle's weather, top centre: a copy of the HUD icon (badge and tooltip included). " +
+             "Hidden for a clear sky.")]
+    [SerializeField] private WeatherHudView weatherView;
+    [Tooltip("The weather's name, under its icon. Optional.")]
+    [SerializeField] private TextMeshProUGUI weatherName;
 
     [Tooltip("Where the portraits and chips are moved for their flight, outside the faded content.")]
     [SerializeField] private RectTransform flyers;
 
     [SerializeField] private bool skipInTutorial = true;
-
-    [Header("Bonus rows")]
-    [Tooltip("Where each player row's top-left corner sits, relative to the PlayerBonuses rect, in canvas " +
-             "units: the row nearest the hero first, going away from it. Rows past the list keep its last step.")]
-    [SerializeField] private Vector2[] playerRowOffsets =
-    {
-        new Vector2(0f, 0f), new Vector2(29.30f, -60.94f), new Vector2(53.91f, -120.70f),
-    };
-
-    [Tooltip("The same for the enemy's rows, relative to EnemyBonuses: the row nearest the hero (the bottom " +
-             "one) first, going up. Anchored at the bottom, so the last bonus always sits just above the hero.")]
-    [SerializeField] private Vector2[] opponentRowOffsets =
-    {
-        new Vector2(0f, 0f), new Vector2(-29.30f, 58.59f), new Vector2(-56.25f, 119.53f),
-    };
 
     [Header("Appear: backdrop")]
     [Tooltip("Wait after the scene has faded in before anything moves.")]
@@ -101,9 +88,9 @@ public class VersusIntro : MonoBehaviour
     [SerializeField] private float opponentSlideDelay = 0f;
     [SerializeField] private float heroSlideDuration = 0.45f;
     [SerializeField] private Ease heroSlideEase = Ease.OutCubic;
-    [Tooltip("Gap between a hero starting and its first bonus row starting.")]
+    [Tooltip("Gap between a hero starting and its first bonus icon starting.")]
     [SerializeField] private float rowsDelay = 0.08f;
-    [Tooltip("Gap between one row starting and the next: the cascade.")]
+    [Tooltip("Gap between one bonus icon starting and the next: the cascade.")]
     [SerializeField] private float rowStagger = 0.08f;
     [SerializeField] private float rowSlideDuration = 0.45f;
     [SerializeField] private Ease rowSlideEase = Ease.OutCubic;
@@ -111,9 +98,12 @@ public class VersusIntro : MonoBehaviour
     [SerializeField] private float slideMargin = 40f;
 
     [Header("Appear: click label")]
-    [Tooltip("Wait after everything has come in before the label shows. Clicks count from when it starts showing.")]
+    [Tooltip("Wait after everything has come in before the label shows.")]
     [SerializeField] private float labelDelay = 0f;
     [SerializeField] private float labelFadeDuration = 0.3f;
+    [Tooltip("The label breathes between full and this alpha while it waits for the click.")]
+    [Range(0f, 1f)] [SerializeField] private float labelPulseMinAlpha = 0.45f;
+    [SerializeField] private float labelPulseDuration = 0.8f;
 
     [Header("Disappear: fade")]
     [SerializeField] private float fadeOutDelay = 0f;
@@ -182,7 +172,7 @@ public class VersusIntro : MonoBehaviour
 
         public GauntletHeroPanelView view;
         public int passiveCount;
-        public readonly List<BonusRow> rows = new List<BonusRow>();
+        public readonly List<BonusIcon> rows = new List<BonusIcon>();
         public int rowCount;
 
         public readonly List<Renderer> hiddenRenderers = new List<Renderer>();
@@ -202,7 +192,10 @@ public class VersusIntro : MonoBehaviour
     private float _backdropAlpha;
     private bool _dismissed;
     private bool _playing;
-    private readonly List<(CanvasGroup group, bool blocked)> _hidden = new List<(CanvasGroup, bool)>();
+
+    /// <summary>The click label is fully up: from here a click anywhere sends the match-up away.</summary>
+    private bool _clickable;
+    private readonly List<(CanvasGroup group, bool blocked, float alpha)> _hidden = new List<(CanvasGroup, bool, float)>();
 
     /// <summary>
     /// True from the moment the match-up goes up until the heroes have landed. The board reads it to stay
@@ -216,13 +209,12 @@ public class VersusIntro : MonoBehaviour
         if (content != null) content.gameObject.SetActive(false);
         if (backdrop != null) _backdropAlpha = backdrop.color.a;
         if (separator != null) _separatorRotation = separator.localRotation;
+    }
 
-        // The way on. Dismiss is what the old click-anywhere set too, so the wait loop is unchanged.
-        if (proceedButton != null)
-        {
-            proceedButton.onClick.AddListener(Dismiss);
-            proceedButton.interactable = false;
-        }
+    /// <summary>A click anywhere, once the label is up, is the way on.</summary>
+    private void Update()
+    {
+        if (_playing && _clickable && !_dismissed && Input.GetMouseButtonDown(0)) Dismiss();
     }
 
     private void OnDestroy()
@@ -247,13 +239,14 @@ public class VersusIntro : MonoBehaviour
 
         FillPlayerRows(_player);
         FillOpponentRows(_opponent);
+        ShowWeather();
 
         content.alpha = 1f;
         content.blocksRaycasts = true;
         content.gameObject.SetActive(true);
         Canvas.ForceUpdateCanvases();
-        Layout(_player, playerRowOffsets, nearestLast: false);
-        Layout(_opponent, opponentRowOffsets, nearestLast: true);
+        Layout(_player);
+        Layout(_opponent);
 
         // Posed before the scene finishes fading in, so nothing is seen at rest first.
         Pose();
@@ -267,13 +260,12 @@ public class VersusIntro : MonoBehaviour
         if (labelDelay > 0f) yield return new WaitForSeconds(labelDelay);
         StartLabelPulse();
 
-        // The Proceed button is the way on, and Dismiss is what it calls; a click anywhere else on the
-        // match-up does nothing.
+        // A click anywhere is the way on (Update), once the label has finished fading up.
         _dismissed = false;
         yield return null;
         while (!_dismissed) yield return null;
 
-        if (proceedButton != null) proceedButton.interactable = false;
+        _clickable = false;
         SetPromptLive(false);
 
         if (clickLabel != null) clickLabel.DOKill();
@@ -298,7 +290,7 @@ public class VersusIntro : MonoBehaviour
             var group = go.GetComponent<CanvasGroup>();
             if (group == null) group = go.AddComponent<CanvasGroup>();
             group.DOKill();
-            _hidden.Add((group, group.blocksRaycasts));
+            _hidden.Add((group, group.blocksRaycasts, group.alpha));
             group.alpha = 0f;
             group.blocksRaycasts = false;
         }
@@ -306,12 +298,13 @@ public class VersusIntro : MonoBehaviour
 
     private void ShowHud()
     {
-        foreach (var (group, blocked) in _hidden)
+        // Back to the alpha each had, not to full: a HUD piece that keeps itself faded stays faded.
+        foreach (var (group, blocked, alpha) in _hidden)
         {
             if (group == null) continue;
 
             group.blocksRaycasts = blocked;
-            group.DOFade(1f, hiddenFadeInDuration).SetDelay(hiddenFadeInDelay).SetEase(hiddenFadeInEase);
+            group.DOFade(alpha, hiddenFadeInDuration).SetDelay(hiddenFadeInDelay).SetEase(hiddenFadeInEase);
         }
         _hidden.Clear();
     }
@@ -363,52 +356,29 @@ public class VersusIntro : MonoBehaviour
     }
 
     /// <summary>
-    /// The run's claimed milestone rewards that still shape the fight, one row each, stacked
-    /// (<see cref="GauntletPlayerBonuses"/>).
+    /// The run's claimed milestone rewards that still shape the fight, one icon each, stacked and
+    /// scattered over the side's area (<see cref="GauntletPlayerBonuses"/>).
     /// </summary>
     private void FillPlayerRows(Side side) =>
-        side.rowCount = GauntletPlayerBonuses.Fill(side.list, bonusRowPrefab, side.rows);
+        side.rowCount = GauntletPlayerBonuses.Fill(side.list, bonusIconPrefab, side.rows);
 
     private void FillOpponentRows(Side side)
     {
-        side.rowCount = BonusRow.Fill(side.list, bonusRowPrefab, side.rows,
-            GauntletRun.IsActive ? GauntletRun.EnemyBonuses : null);
+        side.rowCount = BonusIcon.Fill(side.list, bonusIconPrefab, side.rows,
+            GauntletRun.IsActive ? GauntletRun.EnemyBonuses : null, SelectionSide.Opponent);
     }
 
     /// <summary>
-    /// Places the rows at their authored offsets, the row nearest the hero first. The player's rows read
-    /// down from their hero, so the nearest is the first; the enemy's read down towards theirs, so the
-    /// nearest is the last (<paramref name="nearestLast"/>).
+    /// Shows a side's bonus area only when it has bonuses. The icons are already where its ScatterArea
+    /// put them; a layout group left on the area would move them, so it is switched off.
     /// </summary>
-    private static void Layout(Side side, Vector2[] offsets, bool nearestLast)
+    private static void Layout(Side side)
     {
         if (side.list == null) return;
 
         side.list.gameObject.SetActive(side.rowCount > 0);
         var group = side.list.GetComponent<LayoutGroup>();
         if (group != null) group.enabled = false;
-
-        int count = Mathf.Min(side.rowCount, side.rows.Count);
-        for (int i = 0; i < count; i++)
-        {
-            var rect = (RectTransform)side.rows[i].transform;
-            int fromHero = nearestLast ? count - 1 - i : i;
-
-            rect.anchorMin = rect.anchorMax = rect.pivot = new Vector2(0f, 1f);
-            rect.localScale = Vector3.one;
-            rect.anchoredPosition = RowOffset(offsets, fromHero);
-        }
-    }
-
-    /// <summary>The authored offset of the n-th row from the hero; past the list, its last step repeated.</summary>
-    private static Vector2 RowOffset(Vector2[] offsets, int n)
-    {
-        if (offsets == null || offsets.Length == 0) return Vector2.zero;
-        if (n < offsets.Length) return offsets[n];
-
-        int last = offsets.Length - 1;
-        Vector2 step = last > 0 ? offsets[last] - offsets[last - 1] : Vector2.zero;
-        return offsets[last] + step * (n - last);
     }
 
     // ---------------------------------------------------------------- Board
@@ -580,15 +550,40 @@ public class VersusIntro : MonoBehaviour
         SetPromptLive(true);
 
         // Dead until it is up, so the match-up cannot be dismissed by a click that lands while the
-        // button is still fading in.
-        if (proceedButton != null) proceedButton.interactable = false;
-
-        // Up once and stays up. No alpha pulse: the swords swinging are what says the button is live,
-        // and a pulse over the top of them only made the blades fade in and out as they swung.
+        // label is still fading in. Then it breathes until the click.
+        _clickable = false;
         clickLabel.DOFade(1f, labelFadeDuration).OnComplete(() =>
         {
-            if (proceedButton != null) proceedButton.interactable = true;
+            _clickable = true;
+            clickLabel.DOFade(labelPulseMinAlpha, labelPulseDuration)
+                .SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo);
         });
+    }
+
+    /// <summary>
+    /// The battle's weather at the top: its icon, badge and tooltip as the HUD shows them, and its name.
+    /// Nothing for a clear sky.
+    /// </summary>
+    private void ShowWeather()
+    {
+        var system = WeatherSystem.Current;
+        var weather = system != null ? system.Weather : null;
+
+        if (weatherName != null)
+        {
+            weatherName.gameObject.SetActive(weather != null);
+            if (weather != null) weatherName.text = weather.DisplayName;
+        }
+
+        if (weatherView == null) return;
+        if (weather == null)
+        {
+            weatherView.Hide();
+            return;
+        }
+
+        weatherView.Show(weather);
+        system.RefreshView(weatherView);
     }
 
     /// <summary>Sends the match-up away as a click would, once it has finished coming in.</summary>
@@ -861,6 +856,7 @@ public class VersusIntro : MonoBehaviour
             _sequence = null;
         }
         if (clickLabel != null) clickLabel.DOKill();
+        _clickable = false;
         SetPromptLive(false);
     }
 

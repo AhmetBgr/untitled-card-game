@@ -18,6 +18,11 @@ public class BattleXpTrack : MonoBehaviour
     [Tooltip("The track to fill. Lives under this object, which is the panel strip that holds it.")]
     [SerializeField] private MilestoneTrack track;
 
+    [Tooltip("Set on the level strip instead of Track: the level bar to fill. A panel can hold both strips; " +
+             "the one matching the run's progression (GauntletConfigSO.progression) is used and the other " +
+             "kept hidden (Resolve).")]
+    [SerializeField] private LevelTrack levelTrack;
+
     [Tooltip("Moved out of the track's way while it is up (the end-game buttons), and put back after. " +
              "Optional: leave empty to keep the panel's own layout.")]
     [SerializeField] private RectTransform buttonsArea;
@@ -48,6 +53,35 @@ public class BattleXpTrack : MonoBehaviour
     /// </summary>
     public event System.Action<int> XpShown;
 
+    /// <summary>This strip shows the level bar rather than the milestone track.</summary>
+    public bool IsLevelStrip => levelTrack != null;
+
+    /// <summary>The run's progression unlocks this strip right now.</summary>
+    private bool Unlocked => IsLevelStrip
+        ? GauntletRun.LevelsUnlocked
+        : !GauntletRun.UsesLevels && GauntletRun.MilestonesUnlocked;
+
+    /// <summary>
+    /// The strip under <paramref name="root"/> that the run's progression uses -- the level bar's while it
+    /// levels up, the milestone track's otherwise -- with any other hidden. Null when there is none.
+    /// </summary>
+    public static BattleXpTrack Resolve(Component root)
+    {
+        if (root == null) return null;
+
+        var all = root.GetComponentsInChildren<BattleXpTrack>(true);
+        bool levels = GauntletRun.UsesLevels;
+        BattleXpTrack used = null;
+        foreach (var strip in all)
+            if (strip.IsLevelStrip == levels) { used = strip; break; }
+        // A panel authored with one strip only keeps using it, whichever it is.
+        if (used == null && all.Length > 0) used = all[0];
+
+        foreach (var strip in all)
+            if (strip != used) strip.Hide();
+        return used;
+    }
+
     /// <summary>
     /// Shows the track for a won battle of a run, following <paramref name="stats"/> as it counts up.
     /// Anything else (no run, a defeat) leaves it hidden. Call before the stats view starts revealing,
@@ -57,7 +91,7 @@ public class BattleXpTrack : MonoBehaviour
     {
         Unsubscribe();
 
-        if (!won || !GauntletRun.IsActive || !GauntletRun.MilestonesUnlocked)
+        if (!won || !GauntletRun.IsActive || !Unlocked)
         {
             Hide();
             return;
@@ -79,6 +113,7 @@ public class BattleXpTrack : MonoBehaviour
             track.ShowDriven(GauntletRun.Milestones, _baseXp, reveal);
             GauntletRun.MilestonesRevealed = true;
         }
+        if (levelTrack != null) levelTrack.ShowDriven(_baseXp);
 
         if (_stats != null) _stats.ShownScoreChanged += OnScoreShown;
         else OnScoreShown(0);
@@ -93,7 +128,7 @@ public class BattleXpTrack : MonoBehaviour
     {
         Unsubscribe();
 
-        if (!won || !GauntletRun.IsActive || !GauntletRun.MilestonesUnlocked)
+        if (!won || !GauntletRun.IsActive || !Unlocked)
         {
             Hide();
             return;
@@ -111,6 +146,7 @@ public class BattleXpTrack : MonoBehaviour
             track.ShowDriven(GauntletRun.Milestones, xp, revealLock: false);
             GauntletRun.MilestonesRevealed = true;
         }
+        if (levelTrack != null) levelTrack.ShowDriven(xp);
     }
 
     /// <summary>
@@ -134,6 +170,7 @@ public class BattleXpTrack : MonoBehaviour
     {
         int xp = _baseXp + Mathf.Max(0, score);
         if (track != null) track.SetXp(xp);
+        if (levelTrack != null) levelTrack.SetXp(Mathf.Max(xp, ShownXp));
 
         if (xp <= ShownXp) return;
         ShownXp = xp;

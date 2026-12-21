@@ -1159,6 +1159,28 @@ TextureImporter:
       indices: 
       edges: []
       weights: []
+    - serializedVersion: 2
+      name: panel_01_47
+      rect:
+        serializedVersion: 2
+        x: 320
+        y: 612
+        width: 32
+        height: 32
+      alignment: 0
+      pivot: {x: 0, y: 0}
+      border: {x: 10, y: 12, z: 10, w: 10}
+      customData: 
+      outline: []
+      physicsShape: []
+      tessellationDetail: 0
+      bones: []
+      spriteID: cf1241d3722d5f44f9630c7c446a0461
+      internalID: 1542762868
+      vertices: []
+      indices: 
+      edges: []
+      weights: []
     outline: []
     customData: 
     physicsShape: []
@@ -1215,6 +1237,7 @@ TextureImporter:
       panel_01_44: 899568355
       panel_01_45: -642710867
       panel_01_46: 206516729
+      panel_01_47: 1542762868
       panel_01_5: -67600548
       panel_01_6: -2024813826
       panel_01_7: 703188476

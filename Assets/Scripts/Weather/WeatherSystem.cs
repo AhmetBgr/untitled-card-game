@@ -453,9 +453,12 @@ public class WeatherSystem : MonoBehaviour
     }
 
     /// <summary>Re-reads the effect's live badge and status line into the HUD.</summary>
-    public void RefreshHud()
+    public void RefreshHud() => RefreshView(_hud);
+
+    /// <summary>The effect's live badge and status line on <paramref name="view"/>: the HUD, or the versus intro's copy.</summary>
+    public void RefreshView(WeatherHudView view)
     {
-        if (_hud == null || _effect == null) return;
-        _hud.Refresh(_effect.Badge, _effect.BadgeUrgent, _effect.Status);
+        if (view == null || _effect == null) return;
+        view.Refresh(_effect.Badge, _effect.BadgeUrgent, _effect.Status);
     }
 }

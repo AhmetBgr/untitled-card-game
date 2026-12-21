@@ -233,12 +233,17 @@ public class UITooltip : MonoBehaviour
         rect.pivot = new Vector2(0.5f, 1f);
 
         float halfW = canvasRect.rect.width * 0.5f;
+        float halfH = canvasRect.rect.height * 0.5f;
         float x = Mathf.Clamp((min.x + max.x) * 0.5f, -halfW + rect.rect.width * 0.5f, halfW - rect.rect.width * 0.5f);
-        rect.anchoredPosition = new Vector2(x, min.y - gap);
+        // Pushed up rather than off the bottom edge when the target sits low.
+        float y = Mathf.Max(min.y - gap, -halfH + rect.rect.height);
+        rect.anchoredPosition = new Vector2(x, y);
     }
 
     // Prefers the right of the target, flipping to the left when the panel would overhang the canvas.
     // The pivot does the work, so the anchored position is always the target's edge plus the gap.
+    // Vertically it centres on the target but stays inside the canvas: a target near the top or bottom
+    // edge (the versus intro's weather, top centre) would otherwise push a tall panel off screen.
     void PlaceBeside(RectTransform target)
     {
         if (canvasRect == null)
@@ -249,7 +254,10 @@ public class UITooltip : MonoBehaviour
 
         Vector2 min = canvasRect.InverseTransformPoint(corners[0]);
         Vector2 max = canvasRect.InverseTransformPoint(corners[2]);
+        float halfH = canvasRect.rect.height * 0.5f;
+        float halfPanel = rect.rect.height * 0.5f;
         float centerY = (min.y + max.y) * 0.5f;
+        centerY = halfPanel >= halfH ? 0f : Mathf.Clamp(centerY, -halfH + halfPanel, halfH - halfPanel);
 
         bool fitsRight = max.x + gap + rect.rect.width <= canvasRect.rect.width * 0.5f;
 

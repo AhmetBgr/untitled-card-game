@@ -10,15 +10,16 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 25c038f0120df884aad2fb00581444db, type: 3}
-  m_Name: EnemyUpgradedDeck
+  m_Name: ExtraPassive
   m_EditorClassIdentifier: Assembly-CSharp::BonusSO
-  effect: 9
-  amount: 15
+  effect: 10
+  amount: 1
   count: 0
-  displayName: Upgraded Deck
-  description: Its deck is {0} upgraded cards
-  acquired: 
-  unavailable: 
-  icon: {fileID: 21300000, guid: f0be0259906dcb945aea4ad8cba9022d, type: 3}
+  displayName: Extra Perk
+  description: The hero gains a random extra perk
+  acquired: Gained {0}
+  unavailable: No new perks left to learn
+  icon: {fileID: 21300000, guid: e916027c671f16047aac54ac00d5979f, type: 3}
   iconTint: {r: 1, g: 1, b: 1, a: 1}
-  price: 0
+  formerNames:
+  - EnemyExtraPassive

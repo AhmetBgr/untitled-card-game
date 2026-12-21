@@ -124,6 +124,18 @@ public class HeroPassiveSystem
         }
     }
 
+    /// <summary>Sum of ExtraStartingCards over the passives `hero` plays with; 0 for an unregistered hero.</summary>
+    public int ExtraStartingCardsFor(MinionController hero)
+    {
+        HeroRuntime runtime = GetRuntime(hero);
+        if (runtime == null) return 0;
+
+        int total = 0;
+        for (int i = 0; i < runtime.passives.Count; i++)
+            if (runtime.passives[i] != null) total += runtime.passives[i].ExtraStartingCards;
+        return total;
+    }
+
     /// <summary>The runtime for a minion if it is a registered hero, else null.</summary>
     public HeroRuntime GetRuntime(MinionController minion)
     {

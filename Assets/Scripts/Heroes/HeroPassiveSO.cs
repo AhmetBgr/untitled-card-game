@@ -57,6 +57,12 @@ public abstract class HeroPassiveSO : ScriptableObject
     public virtual bool SuppressesCounterAttack => false;
 
     /// <summary>
+    /// Extra cards this passive's owner draws at battle start, on top of the opening hand (and of any
+    /// Bigger Hand bonus). Read once by GameManager.SetupGame via HeroPassiveSystem.ExtraStartingCardsFor.
+    /// </summary>
+    public virtual int ExtraStartingCards => 0;
+
+    /// <summary>
     /// Standing modifier this passive stamps on its OWN hero, applied once when the hero is registered
     /// (HeroPassiveSystem.Register), before the first turn. The counterpart to ApplyAuraOnSummon, which
     /// stamps OTHER minions: this one is for a passive whose cost or bonus is a permanent change to the

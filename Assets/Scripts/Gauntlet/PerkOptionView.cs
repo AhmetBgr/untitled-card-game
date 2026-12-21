@@ -89,8 +89,11 @@ public class PerkOptionView : MonoBehaviour, IPointerEnterHandler, IPointerExitH
 
     private bool CanInteract => Interactable && OnClicked != null;
 
-    /// <summary>Draws a perk. Null empties the option.</summary>
-    public void Show(HeroPassiveSO perk)
+    /// <summary>
+    /// Draws a perk. Null empties the option. <paramref name="title"/> stands in for the perk's name
+    /// when given: an upgrade of a perk the hero has reads as one.
+    /// </summary>
+    public void Show(HeroPassiveSO perk, string title = null)
     {
         Perk = perk;
 
@@ -105,7 +108,7 @@ public class PerkOptionView : MonoBehaviour, IPointerEnterHandler, IPointerExitH
             chip.OnClicked = _ => Click();
         }
 
-        if (nameText != null) nameText.text = perk != null ? perk.passiveName : string.Empty;
+        if (nameText != null) nameText.text = title ?? (perk != null ? perk.passiveName : string.Empty);
         if (descriptionText != null)
             descriptionText.text = perk != null ? CardTextFormatter.Format(perk.description, HighlightConfig) : string.Empty;
     }

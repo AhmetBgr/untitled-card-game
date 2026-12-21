@@ -300,7 +300,16 @@ public class GameOverTabs : MonoBehaviour
     /// <paramref name="delay"/> is when the rise starts. The opening tab's panel slides in
     /// panelEnterDelay later, the way a tab switch brings a panel in, and the bar drops barDropDelay later.
     /// </summary>
-    public void PlayEntrance(float delay)
+    public void PlayEntrance(float delay) => Enter(delay, play: true);
+
+    /// <summary>
+    /// Poses the panels for the entrance -- the opening tab's away off screen, the bar above the screen --
+    /// and leaves them there, until <see cref="PlayEntrance"/> brings them in. What a won run's Victory
+    /// Achieved panel (<see cref="GauntletVictoryPanel"/>) is shown over: nothing of the review yet.
+    /// </summary>
+    public void PoseEntrance() => Enter(0f, play: false);
+
+    private void Enter(float delay, bool play)
     {
         ShowOpeningTab();
         StopEntrance();
@@ -318,12 +327,16 @@ public class GameOverTabs : MonoBehaviour
                 if (opening.pieces[i] != null)
                     opening.pieces[i].anchoredPosition = opening.homes[i] + slide.Offset(i);
 
-            _slide = DOTween.Sequence();
-            AddEnter(_slide, opening, slide, delay + panelEnterDelay, fade: false);
-            _slide.OnKill(() => _slide = null);
+            if (play)
+            {
+                _slide = DOTween.Sequence();
+                AddEnter(_slide, opening, slide, delay + panelEnterDelay, fade: false);
+                _slide.OnKill(() => _slide = null);
+            }
         }
 
-        DropBar(delay + barDropDelay);
+        if (play) DropBar(delay + barDropDelay);
+        else PoseBarAway();
     }
 
     /// <summary>
@@ -464,10 +477,22 @@ public class GameOverTabs : MonoBehaviour
     {
         if (bar == null || !Application.isPlaying) return;
 
-        if (_barDrop != null) _barDrop.Kill();
+        PoseBarAway();
+        _barDrop = bar.DOAnchorPos(_barHome, barDropDuration).SetEase(barDropEase).SetDelay(delay);
+    }
+
+    /// <summary>Puts the bar above the screen, where it waits to drop in.</summary>
+    private void PoseBarAway()
+    {
+        if (bar == null || !Application.isPlaying) return;
+
+        if (_barDrop != null)
+        {
+            _barDrop.Kill();
+            _barDrop = null;
+        }
         bar.DOKill();
         bar.anchoredPosition = _barHome + new Vector2(0f, PanelSlide.OffscreenTopOffset(bar, barOffscreenMargin));
-        _barDrop = bar.DOAnchorPos(_barHome, barDropDuration).SetEase(barDropEase).SetDelay(delay);
     }
 
     /// <summary>Whether the tab buttons respond at all. Empty tabs stay dead either way.</summary>
@@ -820,6 +845,27 @@ public class GameOverTabs : MonoBehaviour
         tab.parked = true;
     }
 
+    /// <summary>
+    /// Opens <paramref name="kind"/>'s panel as its tab button would, for a shortcut elsewhere on the
+    /// panel (the level track's hero portrait opening Hero Info). Does nothing, and returns false,
+    /// whenever that button could not be pressed: outside a run, the bar locked or covered, the tab
+    /// locked or empty.
+    /// </summary>
+    public bool Open(TabKind kind)
+    {
+        Init();
+
+        var tab = Get(kind);
+        if (tab == null || !GauntletRun.IsActive || _covered || !_barShown) return false;
+        if (!_interactable || !IsUsable(tab) || IsEmpty(tab)) return false;
+
+        Select(kind, animate: true);
+        return true;
+    }
+
+    private bool IsUsable(Tab tab) =>
+        (_lockedTo == null || _lockedTo == tab.kind) && !_locked.Contains(tab.kind);
+
     private void RefreshButtons()
     {
         if (tabs == null) return;
@@ -828,10 +874,8 @@ public class GameOverTabs : MonoBehaviour
         {
             if (tab?.button == null) continue;
 
-            bool usable = (_lockedTo == null || _lockedTo == tab.kind) && !_locked.Contains(tab.kind);
-
             tab.button.SetActive(Current == tab.kind);
-            tab.button.Button.interactable = _interactable && usable && !IsEmpty(tab);
+            tab.button.Button.interactable = _interactable && IsUsable(tab) && !IsEmpty(tab);
         }
     }
 

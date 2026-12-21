@@ -3,6 +3,13 @@ using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.Serialization;
 
+/// <summary>What the run's XP pays out: levels (the current system) or the older milestone track.</summary>
+public enum RunProgression
+{
+    Levels = 0,
+    Milestones = 1,
+}
+
 /// <summary>
 /// Tuning for the Forged in Battle mode (the draft gauntlet): the player picks a hero and drafts a small
 /// deck out of base cards, then fights a fixed sequence of AI opponents. Each win's score is added to the
@@ -10,7 +17,8 @@ using UnityEngine.Serialization;
 ///
 /// What the run hands out -- to the player on the milestone track and in the shop, to the enemies as
 /// they get tougher -- are bonuses (<see cref="BonusSO"/>): each is its own asset, with its effect, its
-/// amount, its wording, its icon and its price. This config only says which bonuses each pool draws from.
+/// amount, its wording and its icon. This config only says which bonuses each pool draws from; the shop's,
+/// with their prices, are a <see cref="ShopPoolSO"/> of their own.
 /// </summary>
 [CreateAssetMenu(fileName = "GauntletConfig", menuName = "Game Modes/Gauntlet Config")]
 public class GauntletConfigSO : ScriptableObject
@@ -58,7 +66,16 @@ public class GauntletConfigSO : ScriptableObject
     [Tooltip("When on, the options of a single pick are all different cards.")]
     public bool distinctOptionsPerPick = true;
 
-    [Header("Milestones")]
+    [Header("Progression")]
+    [Tooltip("What the run's XP pays out. Levels: the hero levels up and picks a reward on each level-up " +
+             "(Level Progression below). Milestones: the older milestone track (the Milestones section), " +
+             "kept for reference but not used while Levels is on.")]
+    public RunProgression progression = RunProgression.Levels;
+
+    [Tooltip("The level-ups and the level bonus pool. Used while Progression is Levels.")]
+    public LevelProgressionSO levelProgression;
+
+    [Header("Milestones (unused while Progression is Levels)")]
     [Tooltip("XP between the regular milestones: the track's nodes sit at this step, twice it, and so on. The " +
              "track unlocks once the first battle is won; every reached milestone must be claimed before the next battle.")]
     [Min(1)] public int milestoneXpStep = 266;
@@ -67,15 +84,14 @@ public class GauntletConfigSO : ScriptableObject
     [Min(1)] public int milestoneCount = 3;
 
     [Tooltip("Bonuses a regular milestone can roll. A run rolls each at most once while there are enough to go " +
-             "around; bonuses that can't apply to the picked hero are left out. Player bonuses only: " +
-             "Upgraded Cards, New Perk, Forge Perk, Bonus Health, Bonus Attack, Bigger Hand, Duplicate Card.")]
+             "around; bonuses that can't apply to the picked hero are left out. Any bonus but Upgraded Deck.")]
     public List<BonusSO> randomBonusPool = new List<BonusSO>();
 
     [Tooltip("XP of the final milestone, after the regular ones. 0 leaves it out.")]
     [Min(0)] public int finalMilestoneXp = 900;
 
     [Tooltip("Bonuses the final milestone can roll; bonuses that can't apply to the picked hero (Forge Perk " +
-             "with nothing to forge) are left out. Player bonuses only.")]
+             "with nothing to forge) are left out. Any bonus but Upgraded Deck.")]
     public List<BonusSO> finalBonusPool = new List<BonusSO>();
 
     [Header("Battle rewards")]
@@ -110,11 +126,9 @@ public class GauntletConfigSO : ScriptableObject
     [Min(0)] public int cardPriceBase = 10;
     [Min(0)] public int cardPricePerMana = 4;
 
-    [Tooltip("Bonuses the shop can stock; each sells for its own price. How many are stocked per visit is set " +
-             "by the shop panel's bonus slots in the prefab (each bonus at most once per stock). Only player " +
-             "bonuses that apply on the spot can be sold: Bonus Health, Bonus Attack, Bigger Hand and Forge " +
-             "Perk. The ones that owe a pick (Upgraded Cards, Duplicate Card, New Perk) are never stocked.")]
-    public List<BonusSO> shopBonuses = new List<BonusSO>();
+    [Tooltip("What the shop can stock: its bonuses with their prices, weights and limits, and the card pools " +
+             "it draws from. Empty = no bonuses, and cards from the whole game.")]
+    public ShopPoolSO shopPool;
 
     /// <summary>
     /// Every coin amount in the game is even: payouts, prices, the starting purse. Rounds an odd
@@ -125,9 +139,6 @@ public class GauntletConfigSO : ScriptableObject
     /// <summary>What <paramref name="card"/> sells for in the shop. Always even.</summary>
     public int CardPrice(CardSO card) =>
         card == null ? 0 : EvenCoins(cardPriceBase + Mathf.Max(0, card.cost) * cardPricePerMana);
-
-    /// <summary>What <paramref name="bonus"/> sells for in the shop. Always even.</summary>
-    public int BonusPrice(BonusSO bonus) => bonus == null ? 0 : EvenCoins(bonus.price);
 
     /// <summary>What an item at <paramref name="price"/> sells for while on sale: the nearest even amount.</summary>
     public int SalePrice(int price) =>
@@ -149,8 +160,6 @@ public class GauntletConfigSO : ScriptableObject
 
         WarnMisplaced(randomBonusPool, nameof(randomBonusPool), b => b.ForPlayer, "the player can't hold it");
         WarnMisplaced(finalBonusPool, nameof(finalBonusPool), b => b.ForPlayer, "the player can't hold it");
-        WarnMisplaced(shopBonuses, nameof(shopBonuses), b => b.ForPlayer && !b.OwesPick,
-            "the shop only sells player bonuses that apply on the spot");
         WarnMisplaced(enemyBonusPool, nameof(enemyBonusPool), b => b.ForEnemy, "an enemy can't hold it");
     }
 
@@ -188,12 +197,21 @@ public class GauntletConfigSO : ScriptableObject
     };
 
     [Tooltip("When on, an enemy never uses the same hero the player picked (if another hero exists).")]
-    public bool avoidMirrorHero = false;
+    public bool avoidMirrorHero = true;
+
+    [Tooltip("One battle, picked at random among the first this many, is fought under a clear sky (no " +
+             "weather). 0 leaves every battle to the weather pool.")]
+    [Min(0)] public int clearWeatherWithinFirst = 3;
+
+    [Tooltip("Chance (percent) that the final battle's enemy is a copy of the player: the same hero, deck, " +
+             "perks and bonuses, with the hero's carried health and attack (at full health). Decided when " +
+             "the hero is picked; copied from the player as the fight begins. Ignores avoidMirrorHero.")]
+    [Range(0, 100)] public int finalMirrorChance = 25;
 
     [Header("Enemy bonuses")]
-    [Tooltip("Bonuses an encounter can roll. Each is rolled at most once per battle, except Extra Passive, " +
-             "which can stack up to extraPassiveMaxStacks times. Enemy bonuses only: Stronger Minions, " +
-             "Upgraded Deck, Extra Passive, Bonus Health, Starting Minion, Bigger Hand, Starting Mana, Forge Perk.")]
+    [Tooltip("Bonuses an encounter can roll: any bonus. Each is rolled at most once per battle, except Extra " +
+             "Passive, which can stack up to extraPassiveMaxStacks times. Where the player would choose (New " +
+             "Perk, Upgraded Cards, Duplicate Card), the enemy is given one at random.")]
     public List<BonusSO> enemyBonusPool = new List<BonusSO>();
 
     [Tooltip("How many times an Extra Passive bonus can be rolled for one battle.")]
@@ -208,12 +226,18 @@ public class GauntletConfigSO : ScriptableObject
     {
         if (string.IsNullOrEmpty(assetName)) return null;
 
-        foreach (var pool in new[] { randomBonusPool, finalBonusPool, shopBonuses, enemyBonusPool })
+        foreach (var pool in new[] { randomBonusPool, finalBonusPool, enemyBonusPool })
         {
             if (pool == null) continue;
             foreach (var bonus in pool)
                 if (bonus != null && bonus.name == assetName) return bonus;
         }
+        if (levelProgression != null && levelProgression.bonusPool != null)
+            foreach (var bonus in levelProgression.bonusPool)
+                if (bonus != null && bonus.name == assetName) return bonus;
+        if (shopPool != null && shopPool.bonuses != null)
+            foreach (var entry in shopPool.bonuses)
+                if (entry?.bonus != null && entry.bonus.name == assetName) return entry.bonus;
         return BonusSO.Find(assetName);
     }
 

@@ -220,6 +220,7 @@ public class CardSelectionPanel : MonoBehaviour
 
         // Shown before spawning so the layout group is active and positions the options as they arrive.
         gameObject.SetActive(true);
+        PerkSelectionPanel.PutAwayIdleBeside(transform);
 
         CaptureBackdrop();
 
@@ -496,6 +497,24 @@ public class CardSelectionPanel : MonoBehaviour
     /// the end of the switch (<see cref="BattleRewardsPanel"/>).
     /// </summary>
     public bool KeepOnClose { get; set; }
+
+    /// <summary>
+    /// Switches the panel off if it holds no options: one a close left on (<see cref="KeepOnClose"/>)
+    /// stays on under its tab even after the tab is put away, and its prompt would then come back up over
+    /// the next selection panel opened in the same spot.
+    /// </summary>
+    public void PutAwayIfIdle()
+    {
+        if (_spawned.Count == 0 && gameObject.activeSelf) gameObject.SetActive(false);
+    }
+
+    /// <summary>Puts away every idle card panel beside <paramref name="panel"/> (sharing its parent).</summary>
+    public static void PutAwayIdleBeside(Transform panel)
+    {
+        if (panel == null || panel.parent == null) return;
+        foreach (Transform sibling in panel.parent)
+            if (sibling != panel && sibling.TryGetComponent(out CardSelectionPanel other)) other.PutAwayIfIdle();
+    }
 
     /// <summary>Clear the options and hide the panel again.</summary>
     public void Close()

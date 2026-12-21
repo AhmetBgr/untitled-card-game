@@ -27,6 +27,12 @@ public class HeroRuntime : MonoBehaviour
     /// <summary>Attack the Berserker passive has already granted. Only ever grows (the bonus is permanent).</summary>
     public int appliedAttackBonus;
 
+    /// <summary>
+    /// Death Mark tallies: how many times this hero has marked each enemy minion. Per match only; the
+    /// minions it points at do not survive the match, so it is never carried by GauntletRun.
+    /// </summary>
+    public readonly Dictionary<MinionController, int> minionMarks = new Dictionary<MinionController, int>();
+
     private readonly Dictionary<string, int> _counters = new Dictionary<string, int>();
 
     private readonly HashSet<HeroPassiveSO> _selfStatsApplied = new HashSet<HeroPassiveSO>();

@@ -63,6 +63,9 @@ public class GameOverDraft : MonoBehaviour
     [SerializeField] private string cardPickPrompt = "Choose {2} for your deck ({0}/{1})";
     [SerializeField] private string duplicatePickPrompt = "Choose a Card to Duplicate";
     [SerializeField] private string perkPickPrompt = "Draft a New Perk For Your Hero";
+    [Tooltip("Prompt over a level-up's bonus options, should the rewards panel have been left with one owed. " +
+             "{0} is the level reached.")]
+    [SerializeField] private string levelBonusPickPrompt = "Level {0}! Choose a Bonus";
 
     [Header("Tabs")]
     [Tooltip("The tab this draft lives on.")]
@@ -109,7 +112,8 @@ public class GameOverDraft : MonoBehaviour
     /// <summary>True while the draft still owes something: the way on to the fight stays shut.</summary>
     public static bool Owed =>
         GauntletRun.IsActive && GauntletRun.Outcome == GauntletRun.RunOutcome.InProgress
-        && (GauntletRun.Hero == null || GauntletRun.PendingPicks > 0 || GauntletRun.PendingPerkPick);
+        && (GauntletRun.Hero == null || GauntletRun.PickOpen
+            || GauntletRun.HasShopPickOwed || GauntletRun.HasUnclaimedLevelUp);
 
     /// <summary>
     /// Opens the draft on the step the run is on. Call once the panel is up; the Selection tab is
@@ -119,6 +123,13 @@ public class GameOverDraft : MonoBehaviour
     {
         _leaving = false;
         Active = true;
+        ShowStep();
+    }
+
+    /// <summary>Shows the step the run is on now, after something outside the draft changed it (debug tools).</summary>
+    public void Refresh()
+    {
+        if (_leaving || !Active) return;
         ShowStep();
     }
 
@@ -143,7 +154,17 @@ public class GameOverDraft : MonoBehaviour
 
         if (loadout != null) loadout.Show(shiftPanels: false);
 
+        // A level-up left unclaimed on the rewards panel, then a bonus bought in the shop and not taken
+        // yet, becomes the pick here, once nothing else is open.
+        if (GauntletRun.Hero != null && !GauntletRun.PendingBattleReward)
+        {
+            // One with nothing to offer settles on the spot, so keep on to the next.
+            while (!GauntletRun.PickOpen && GauntletRun.ClaimNextLevel()) { }
+            GauntletRun.BeginShopPick();
+        }
+
         if (GauntletRun.Hero == null) ShowHeroPick();
+        else if (GauntletRun.PendingLevelBonusPick) ShowLevelBonusPick();
         else if (GauntletRun.PendingPerkPick) ShowPerkPick();
         // Cards a won battle still owes become a draft step here, the rewards having been left without
         // taking them; BeginBattleCardPicks is what turns them into one.
@@ -330,7 +351,29 @@ public class GameOverDraft : MonoBehaviour
         if (perkPanel == null) return;
 
         bool opened = perkPanel.Open(GauntletRun.CurrentPerkOptions, perkPickPrompt, TakePerk);
-        if (opened && loadout != null) perkPanel.SetUnlockTarget(loadout.PassiveSlot);
+        if (opened && loadout != null)
+        {
+            perkPanel.SetUnlockTarget(loadout.PassiveSlot);
+            perkPanel.UnlockTargetFor = loadout.PassiveSlotFor;
+        }
+    }
+
+    private void ShowLevelBonusPick()
+    {
+        if (perkPanel == null) return;
+
+        int level = GauntletRun.ActiveLevel;
+        int number = level >= 0 && level < GauntletRun.Levels.Count ? GauntletRun.Levels[level].Number : 0;
+        perkPanel.OpenBonuses(GauntletRun.CurrentBonusOptions, string.Format(levelBonusPickPrompt, number), TakeLevelBonus);
+    }
+
+    private void TakeLevelBonus(BonusSO bonus)
+    {
+        if (_leaving || bonus == null) return;
+
+        GauntletRun.TakeLevelBonus(bonus);
+        perkPanel.Close();
+        ShowStep();
     }
 
     private void TakePerk(HeroPassiveSO perk)

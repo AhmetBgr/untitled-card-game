@@ -18,6 +18,8 @@ MonoBehaviour:
   cardChoiceCount: 3
   allowDuplicates: 1
   distinctOptionsPerPick: 1
+  progression: 0
+  levelProgression: {fileID: 11400000, guid: 6ffd4b1edd194e64bacdf08f9824723c, type: 2}
   milestoneXpStep: 266
   milestoneCount: 3
   randomBonusPool:
@@ -39,11 +41,7 @@ MonoBehaviour:
   shopSaleDiscount: 0.5
   cardPriceBase: 10
   cardPricePerMana: 4
-  shopBonuses:
-  - {fileID: 11400000, guid: 8d75fb79e41ea5d49bc4dc2bc774f9fa, type: 2}
-  - {fileID: 11400000, guid: 49e5c22a890899f438ebbe54e5fdae0c, type: 2}
-  - {fileID: 11400000, guid: b9e362f901b75a44babb49692788eb7e, type: 2}
-  - {fileID: 11400000, guid: 866e7e0e5ded53445861d97b1cfb9002, type: 2}
+  shopPool: {fileID: 11400000, guid: a73dbc4109a950e4a855646aba2dabdb, type: 2}
   healAfterWin: 0
   healAfterWinPercent: 0
   keepHeroAttack: 1
@@ -69,7 +67,9 @@ MonoBehaviour:
     enemyDeckSize: 10
     enemyBonuses: 5
     winCoins: 26
-  avoidMirrorHero: 0
+  avoidMirrorHero: 1
+  clearWeatherWithinFirst: 3
+  finalMirrorChance: 2
   enemyBonusPool:
   - {fileID: 11400000, guid: 47e5275b8f630714087a71dda898e927, type: 2}
   - {fileID: 11400000, guid: a369c7f6b1fc2c44e8e687401d7666c7, type: 2}
@@ -78,7 +78,7 @@ MonoBehaviour:
   - {fileID: 11400000, guid: 3cb83a31fd06a994586a470fd9e72c1f, type: 2}
   - {fileID: 11400000, guid: 1fae65c523cc26848bc671d48a35d2de, type: 2}
   - {fileID: 11400000, guid: 5d2e61a65c7b20641bb80b6ef92992e5, type: 2}
-  - {fileID: 11400000, guid: 4d5fd0420f94f684885ee2a942b4a024, type: 2}
+  - {fileID: 11400000, guid: 866e7e0e5ded53445861d97b1cfb9002, type: 2}
   extraPassiveMaxStacks: 2
   draftSceneName: Draft
   gameSceneName: Game

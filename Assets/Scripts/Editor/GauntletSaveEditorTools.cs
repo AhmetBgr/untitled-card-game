@@ -11,7 +11,7 @@ public static class GauntletSaveEditorTools
     const string Menu = "Tools/Forged in Battle/";
 
     [MenuItem(Menu + "Log Run Save")]
-    static void LogRunSave()
+    internal static void LogRunSave()
     {
         string json = GauntletSaveStore.Read();
         if (string.IsNullOrEmpty(json))
@@ -26,7 +26,7 @@ public static class GauntletSaveEditorTools
     }
 
     [MenuItem(Menu + "Delete Run Save")]
-    static void DeleteRunSave()
+    internal static void DeleteRunSave()
     {
         if (!GauntletSaveStore.Has())
         {
@@ -44,5 +44,5 @@ public static class GauntletSaveEditorTools
     }
 
     [MenuItem(Menu + "Reveal Run Save")]
-    static void RevealRunSave() => EditorUtility.RevealInFinder(GauntletSaveStore.Location);
+    internal static void RevealRunSave() => EditorUtility.RevealInFinder(GauntletSaveStore.Location);
 }

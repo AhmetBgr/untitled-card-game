@@ -1557,6 +1557,73 @@ public class ActionHolder : ScriptableObject
         yield return null;
     }
 
+    /// <summary>
+    /// Adds a random card from `pool` to selectedAgent's hand and selects it (selectedCards), so a
+    /// following verb such as ChangeMinionsCost can adjust it. No choice offered, unlike DiscoverToHand.
+    /// </summary>
+    public void CreateRandomCardFromPool(CardPoolSO pool)
+    {
+        if (GameManager.Instance.isTesting) return;
+
+        curActionsList.Enqueue(_CreateRandomCardFromPool(pool));
+    }
+    public IEnumerator _CreateRandomCardFromPool(CardPoolSO pool)
+    {
+        CardSO rolled = pool != null ? pool.GetRandom() : null;
+        if (rolled == null)
+        {
+            Debug.LogWarning("CreateRandomCardFromPool: no pool, or the pool has no usable card");
+            yield break;
+        }
+
+        Agent agent = selectedAgent != null
+            ? selectedAgent
+            : (GameManager.Instance.isPlayerTurn ? GameManager.Instance.player : GameManager.Instance.opponent);
+
+        CardController created = agent.AddCard(rolled);
+        selectedCards.Clear();
+        if (created == null) yield break; // hand full: the card is lost, as an overdrawn card would be
+
+        // Same reason as DiscoverToHand: a generated card must not gift its forged upgrade on resolve.
+        created.modal.upgradedVerdion = null;
+        created.view.UpdateView(created.modal);
+        selectedCards.Add(created);
+
+        yield return new WaitForSeconds(0.35f);
+    }
+
+    /// <summary>
+    /// Heals a random DAMAGED friendly minion of thisMinion's owner by `amount`, never past its max health
+    /// (unlike ChangeMinionHealth, which raises health without a cap). The hero is not a candidate.
+    /// Fizzles when no friendly minion is damaged.
+    /// </summary>
+    public void HealRandomFriendlyMinion(int amount)
+    {
+        if (GameManager.Instance.isTesting) return;
+
+        Agent owner = thisMinion != null ? thisMinion.owner
+            : (GameManager.Instance.isPlayerTurn ? GameManager.Instance.player : GameManager.Instance.opponent);
+        curActionsList.Enqueue(_HealRandomFriendlyMinion(owner, amount));
+    }
+    public IEnumerator _HealRandomFriendlyMinion(Agent owner, int amount)
+    {
+        if (owner == null || amount <= 0) yield break;
+
+        var candidates = new List<MinionController>();
+        foreach (var m in owner.minions)
+        {
+            if (m == null || m.modal == null || m == owner.hero) continue;
+            if (m.modal.health > 0 && m.modal.health < m.modal.defHealth) candidates.Add(m);
+        }
+        if (candidates.Count == 0) yield break;
+
+        MinionController target = candidates[UnityEngine.Random.Range(0, candidates.Count)];
+        target.modal.health = Mathf.Min(target.modal.health + amount, target.modal.defHealth);
+        target.view.UpdateView(target.modal);
+
+        yield return new WaitForSeconds(0.3f);
+    }
+
     public void AddToDeck()
     {
         if (GameManager.Instance.isTesting) return;

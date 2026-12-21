@@ -10,15 +10,16 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 25c038f0120df884aad2fb00581444db, type: 3}
-  m_Name: EnemyForgedPassive
+  m_Name: BiggerHand2
   m_EditorClassIdentifier: Assembly-CSharp::BonusSO
-  effect: 3
-  amount: 1
+  effect: 6
+  amount: 2
   count: 0
-  displayName: Forged Passive
-  description: Its hero's passive is forged
-  acquired: 
+  displayName: Bigger Hand
+  description: Start every battle with {0} extra cards in hand
+  acquired: Bigger Hand
   unavailable: 
-  icon: {fileID: 21300000, guid: 42a77040839c84c4c9780f3381cdccd8, type: 3}
+  icon: {fileID: 21300000, guid: 809d8ad87cf10164386dc442edad65e3, type: 3}
   iconTint: {r: 1, g: 1, b: 1, a: 1}
-  price: 0
+  formerNames:
+  - EnemyBiggerHand

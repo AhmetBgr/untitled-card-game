@@ -1,0 +1,53 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e4270f2963f5e7a46ac06d374e4d4561, type: 3}
+  m_Name: RallyingCry_Forged
+  m_EditorClassIdentifier: Assembly-CSharp::TriggeredHeroPassiveSO
+  passiveName: Rallying Cry
+  description: When this hero is attacked, heal a random damaged friendly minion
+    for 4.
+  isForged: 1
+  forgedVersion: {fileID: 0}
+  icon: {fileID: 21300000, guid: 004d677afebef4a49bb64883322a2a7a, type: 3}
+  showIndicator: 1
+  indicatorType: 1
+  counterSource: 0
+  counterKey: 
+  counterMax: 1
+  counterOverflows: 0
+  actionHolder: {fileID: 11400000, guid: 1f779a62abab5c049b5462640f34ddf7, type: 2}
+  trigger: 1
+  everyNTurns: 1
+  subjectFilter:
+    side: 0
+    minAttack: 0
+    minMaxHealth: 0
+  suppressesCounterAttack: 0
+  heroAttackModifier: 0
+  extraStartingCards: 0
+  requireEmptyHand: 0
+  minUnspentMana: 0
+  actions:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 11400000, guid: 1f779a62abab5c049b5462640f34ddf7, type: 2}
+        m_TargetAssemblyTypeName: ActionHolder, Assembly-CSharp
+        m_MethodName: HealRandomFriendlyMinion
+        m_Mode: 3
+        m_Arguments:
+          m_ObjectArgument: {fileID: 0}
+          m_ObjectArgumentAssemblyTypeName: 
+          m_IntArgument: 4
+          m_FloatArgument: 0
+          m_StringArgument: 
+          m_BoolArgument: 0
+        m_CallState: 2

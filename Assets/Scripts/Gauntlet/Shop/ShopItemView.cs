@@ -2,6 +2,7 @@ using System;
 using DG.Tweening;
 using TMPro;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 /// <summary>
@@ -10,13 +11,19 @@ using UnityEngine.UI;
 /// description and icon, a card spawns a display-only card under <see cref="cardAnchor"/> -- so a new kind
 /// of item only needs a branch in <see cref="Bind"/>. Anything a kind doesn't use is hidden. A collapsed
 /// item (icon only) leaves the text fields empty and puts the name and description on <see cref="tooltip"/>.
+///
+/// A click anywhere on the item buys it, the same as its price button. Hovering a card item shows what it
+/// forges into, on the shop's <see cref="DeckCardTooltip"/> (forged only), when there is one above it.
 /// </summary>
-public class ShopItemView : MonoBehaviour
+public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHandler, IPointerExitHandler
 {
     [SerializeField] private Button buyButton;
     [SerializeField] private TextMeshProUGUI nameText;
     [SerializeField] private TextMeshProUGUI descriptionText;
     [SerializeField] private Image icon;
+    [Tooltip("Put the item's own icon (the bonus's) on the Icon image. Off keeps the image as the prefab " +
+             "authored it: the Rest item (ShopRestItem) shows its own visual, not the Rest bonus's icon.")]
+    [SerializeField] private bool iconFromItem = true;
 
     [Tooltip("Optional hover tooltip: shows the item's name and description. For the collapsed bonus " +
              "item, which shows only its icon.")]
@@ -42,6 +49,14 @@ public class ShopItemView : MonoBehaviour
 
     [Tooltip("Faded down to this once sold.")]
     [Range(0f, 1f)] [SerializeField] private float soldAlpha = 0.4f;
+
+    [Tooltip("Hovering the item swells its visual (Hover Targets) -- for the bonus and Rest items. A card " +
+             "item leaves this to its card, which swells on its own. 1 for none.")]
+    [SerializeField] private float hoverScale = 1.1f;
+    [Tooltip("What swells on hover: the bonus's own art, not its buy button. Each scales about its own " +
+             "pivot, so give them a centred one. Empty swells the whole item.")]
+    [SerializeField] private RectTransform[] hoverTargets;
+    [SerializeField] private float hoverDuration = 0.12f;
 
     private ShopItem _item;
     private GameObject _card;
@@ -78,7 +93,7 @@ public class ShopItemView : MonoBehaviour
             descriptionText.text = item.Description;
         }
 
-        if (icon != null)
+        if (icon != null && iconFromItem)
         {
             var bonus = isCard ? null : item.Bonus;
             var sprite = bonus != null ? bonus.icon : null;
@@ -135,6 +150,59 @@ public class ShopItemView : MonoBehaviour
         _group.alpha = sold ? soldAlpha : 1f;
     }
 
+    /// <summary>
+    /// A click on the item itself, anywhere its own buttons don't take it: buys it as the price button
+    /// would. A refused buy still answers (PlayRefused), so the button is only skipped once sold.
+    /// </summary>
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (eventData.button != PointerEventData.InputButton.Left) return;
+        if (_item == null || buyButton == null || !buyButton.IsInteractable()) return;
+        buyButton.onClick.Invoke();
+    }
+
+    public void OnPointerEnter(PointerEventData eventData) => SetHovered(true);
+
+    public void OnPointerExit(PointerEventData eventData) => SetHovered(false);
+
+    private void OnDisable()
+    {
+        if (hoverTargets == null || hoverTargets.Length == 0)
+        {
+            transform.DOKill();
+            transform.localScale = Vector3.one;
+            return;
+        }
+
+        foreach (var target in hoverTargets)
+        {
+            if (target == null) continue;
+            target.DOKill();
+            target.localScale = Vector3.one;
+        }
+    }
+
+    /// <summary>The item's art swells while hovered (not a card item: its card does that itself).</summary>
+    private void SetHovered(bool hovered)
+    {
+        if (_item == null || _item.Kind == ShopItemKind.Card || Mathf.Approximately(hoverScale, 1f)) return;
+
+        float scale = hovered ? hoverScale : 1f;
+        if (hoverTargets == null || hoverTargets.Length == 0)
+        {
+            transform.DOKill();
+            transform.DOScale(scale, hoverDuration).SetEase(Ease.OutQuad);
+            return;
+        }
+
+        foreach (var target in hoverTargets)
+        {
+            if (target == null) continue;
+            target.DOKill();
+            target.DOScale(scale, hoverDuration).SetEase(Ease.OutQuad);
+        }
+    }
+
     /// <summary>The bought item's little flourish.</summary>
     public void PlayBought()
     {
@@ -181,6 +249,18 @@ public class ShopItemView : MonoBehaviour
         var hover = go.GetComponent<CardHoverOutline>();
         if (hover == null) hover = go.AddComponent<CardHoverOutline>();
         hover.ConfigureHoverScale(1.1f, Vector3.one * cardScale);
+
+        // What the card forges into, as a tooltip beside it.
+        var forgedTooltip = GetComponentInParent<DeckCardTooltip>(true);
+        if (forgedTooltip != null)
+        {
+            var cardRect = (RectTransform)go.transform;
+            hover.HoverChanged += on =>
+            {
+                if (on) forgedTooltip.Show(card, cardRect);
+                else forgedTooltip.Hide();
+            };
+        }
         return go;
     }
 

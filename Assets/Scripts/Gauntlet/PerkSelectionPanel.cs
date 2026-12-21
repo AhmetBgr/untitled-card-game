@@ -35,6 +35,21 @@ public class PerkSelectionPanel : MonoBehaviour
     [Tooltip("The stagger between options popping in. How long one takes belongs to the prefab.")]
     [SerializeField] private float optionRevealStagger = 0.08f;
 
+    [Header("Bonus choice")]
+    [Tooltip("What a level-up's bonus options look like: the collapsed bonus (Assets/Prefabs/UI/BonusCollapsed), " +
+             "the way a bonus shows on the hero, with its name and description on hover.")]
+    [SerializeField] private BonusIcon bonusOptionPrefab;
+
+    [Tooltip("Parent the bonus options are spawned under; drives their layout. Empty uses the perk options' container.")]
+    [SerializeField] private Transform bonusOptionsContainer;
+
+    [Tooltip("Scale of a bonus option, over the collapsed prefab's own size.")]
+    [SerializeField] private float bonusOptionScale = 1.6f;
+
+    [Tooltip("Name an option reads with when it is the upgrade of a perk the hero already has (a level-up " +
+             "can offer one). {0} is the upgraded perk's name.")]
+    [SerializeField] private string upgradeTitleFormat = "{0} (Upgrade)";
+
     [Header("Taking a perk")]
     [Tooltip("How long the panel stays up after a perk is taken, so the unlock can play out before the " +
              "screen moves on. 0 hands the pick back the instant it is clicked, as it used to. Keep it " +
@@ -55,8 +70,20 @@ public class PerkSelectionPanel : MonoBehaviour
     [SerializeField] private float unlockHold = 0.2f;
 
     private readonly List<PerkOptionView> _options = new List<PerkOptionView>();
+    private readonly List<BonusChoiceOption> _bonusOptions = new List<BonusChoiceOption>();
+
+    private Transform BonusContainer => bonusOptionsContainer != null ? bonusOptionsContainer : optionsContainer;
 
     private Action<HeroPassiveSO> _onPicked;
+
+    /// <summary>Where the taken option is reported while the options are bonuses (<see cref="OpenBonuses"/>).</summary>
+    private Action<BonusSO> _onBonusPicked;
+
+    /// <summary>
+    /// Picks the slot a given perk unlocks on, in place of <see cref="SetUnlockTarget"/>'s: an upgrade
+    /// belongs in the slot of the perk it replaces, not in a free one. Cleared by every open.
+    /// </summary>
+    public Func<HeroPassiveSO, PassiveChipButton> UnlockTargetFor { get; set; }
 
     /// <summary>
     /// The locked slot on the hero panel this pick fills, whose locked frame slides off to reveal it. Cleared by every <see cref="Open"/>, so a slot that
@@ -104,6 +131,8 @@ public class PerkSelectionPanel : MonoBehaviour
 
         Clear();
         _unlockSlot = null;
+        UnlockTargetFor = null;
+        _onBonusPicked = null;
         if (promptText != null) promptText.text = prompt;
 
         int shown = 0;
@@ -119,7 +148,7 @@ public class PerkSelectionPanel : MonoBehaviour
 
         _onPicked = onPicked;
         _taken = false;
-        gameObject.SetActive(true);
+        ShowAsChoice();
         return true;
     }
 
@@ -132,11 +161,83 @@ public class PerkSelectionPanel : MonoBehaviour
     /// </summary>
     public bool KeepOnClose { get; set; }
 
+    /// <summary>
+    /// Puts bonuses on screen as the choice, in the same options a perk gets: a level-up's bonus pick.
+    /// Returns false, leaving the panel closed, when there is nothing to show.
+    /// </summary>
+    public bool OpenBonuses(IReadOnlyList<BonusSO> bonuses, string prompt, Action<BonusSO> onPicked)
+    {
+        if (BonusContainer == null || bonusOptionPrefab == null)
+        {
+            Debug.LogWarning("PerkSelectionPanel: bonus options not wired up (container / BonusCollapsed prefab missing)");
+            return false;
+        }
+
+        Clear();
+        _unlockSlot = null;
+        UnlockTargetFor = null;
+        _onPicked = null;
+        if (promptText != null) promptText.text = prompt;
+
+        int shown = 0;
+        if (bonuses != null)
+            for (int i = 0; i < bonuses.Count; i++)
+            {
+                var bonus = bonuses[i];
+                if (bonus == null) continue;
+
+                BonusIcon icon = Instantiate(bonusOptionPrefab, BonusContainer);
+                icon.name = bonus.name;
+                icon.gameObject.SetActive(true);
+                var option = icon.gameObject.AddComponent<BonusChoiceOption>();
+                option.Show(bonus, bonusOptionScale);
+                option.OnClicked = _ => PickBonus(bonus);
+                option.PlayReveal(shown++ * optionRevealStagger);
+                _bonusOptions.Add(option);
+            }
+
+        if (shown == 0)
+        {
+            Clear();
+            return false;
+        }
+
+        _onBonusPicked = onPicked;
+        _taken = false;
+        ShowAsChoice();
+        return true;
+    }
+
     public void Close()
     {
         Clear();
         _onPicked = null;
+        _onBonusPicked = null;
         if (!KeepOnClose) gameObject.SetActive(false);
+    }
+
+    /// <summary>
+    /// Switches the panel off if it holds no options: the same leftover <see cref="CardSelectionPanel.PutAwayIfIdle"/>
+    /// clears, a close under <see cref="KeepOnClose"/> leaving the prompt up for the next panel to open over.
+    /// </summary>
+    public void PutAwayIfIdle()
+    {
+        if (_options.Count == 0 && _bonusOptions.Count == 0 && gameObject.activeSelf) gameObject.SetActive(false);
+    }
+
+    /// <summary>Puts away every idle perk panel beside <paramref name="panel"/> (sharing its parent).</summary>
+    public static void PutAwayIdleBeside(Transform panel)
+    {
+        if (panel == null || panel.parent == null) return;
+        foreach (Transform sibling in panel.parent)
+            if (sibling != panel && sibling.TryGetComponent(out PerkSelectionPanel other)) other.PutAwayIfIdle();
+    }
+
+    /// <summary>Shown as a choice: whatever selection panel was left on beside it goes away first.</summary>
+    private void ShowAsChoice()
+    {
+        gameObject.SetActive(true);
+        CardSelectionPanel.PutAwayIdleBeside(transform);
     }
 
     /// <summary>
@@ -152,7 +253,7 @@ public class PerkSelectionPanel : MonoBehaviour
     {
         PerkOptionView option = Instantiate(optionPrefab, optionsContainer);
         option.name = perk.passiveName;
-        option.Show(perk);
+        option.Show(perk, GauntletRun.IsPerkUpgrade(perk) ? string.Format(upgradeTitleFormat, perk.passiveName) : null);
         option.OnClicked = _ => Pick(perk);
         option.PlayReveal(order * optionRevealStagger);
         _options.Add(option);
@@ -183,6 +284,35 @@ public class PerkSelectionPanel : MonoBehaviour
         }, ignoreTimeScale: true);
     }
 
+    private void PickBonus(BonusSO bonus)
+    {
+        if (_taken || _onBonusPicked == null) return;
+
+        _taken = true;
+        var picked = _onBonusPicked;
+        _onBonusPicked = null;
+
+        foreach (var option in _bonusOptions)
+        {
+            if (option == null) continue;
+            if (option.Bonus == bonus) option.PlayTaken();
+            else option.PlayDiscarded();
+        }
+
+        if (closeDelay <= 0f)
+        {
+            picked(bonus);
+            return;
+        }
+
+        // Shorter than a perk's: there is no slot to unlock, only the punch to read.
+        _closeCall = DOVirtual.DelayedCall(Mathf.Min(closeDelay, 0.5f), () =>
+        {
+            _closeCall = null;
+            picked(bonus);
+        }, ignoreTimeScale: true);
+    }
+
     /// <summary>
     /// The perk being taken: the option punches where it stands and the others bow out, then the
     /// hero panel's slot unlocks.
@@ -200,7 +330,9 @@ public class PerkSelectionPanel : MonoBehaviour
     /// <summary>The hero panel's locked frame sliding down to reveal the new perk.</summary>
     private void UnlockSlot(HeroPassiveSO perk)
     {
-        if (_unlockSlot != null) _unlockSlot.PlayUnlock(perk, unlockSlide, unlockDuration, unlockShrinkDuration);
+        var slot = UnlockTargetFor != null ? UnlockTargetFor(perk) : null;
+        if (slot == null) slot = _unlockSlot;
+        if (slot != null) slot.PlayUnlock(perk, unlockSlide, unlockDuration, unlockShrinkDuration);
     }
 
     private void Clear()
@@ -209,6 +341,7 @@ public class PerkSelectionPanel : MonoBehaviour
         _closeCall = null;
 
         _options.Clear();
+        _bonusOptions.Clear();
 
         // Everything in the container, not only what this panel spawned -- the same sweep
         // DraftController does. An option authored into the scene as a design-time preview of the
@@ -216,6 +349,9 @@ public class PerkSelectionPanel : MonoBehaviour
         if (optionsContainer != null)
             for (int i = optionsContainer.childCount - 1; i >= 0; i--)
                 Destroy(optionsContainer.GetChild(i).gameObject);
+        if (bonusOptionsContainer != null && bonusOptionsContainer != optionsContainer)
+            for (int i = bonusOptionsContainer.childCount - 1; i >= 0; i--)
+                Destroy(bonusOptionsContainer.GetChild(i).gameObject);
 
         _taken = false;
     }

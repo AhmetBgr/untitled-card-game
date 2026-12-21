@@ -52,6 +52,9 @@ public class MinionView : MonoBehaviour
     [SerializeField] private Image healthStatChangeImage;
     [SerializeField] private TextMeshProUGUI healthStatChangeText;
     [SerializeField] private Color healthBuffColor = new Color(0.28f, 0.9f, 0.35f, 1f);
+    [Tooltip("Multiplied into the health number's own colour while health is below max: a light red tint " +
+             "that says the minion (or hero) is hurt. White leaves it as authored.")]
+    [SerializeField] private Color damagedHealthTint = new Color(1f, 0.6f, 0.6f, 1f);
     [SerializeField] private float healthStatChangeFadeInDuration = 0.1f;
     [SerializeField] private float healthStatChangeFadeOutDuration = 0.7f;
 
@@ -136,7 +139,7 @@ public class MinionView : MonoBehaviour
         _isRanged = modal.range >= 2;
 
         UpdateAttackText(modal.attack);
-        UpdateHealthText(modal.health);
+        UpdateHealthText(modal.health, modal.defHealth);
         UpdateFrame(modal);
         UpdateAttackIcon(modal.range);
 
@@ -274,11 +277,31 @@ public class MinionView : MonoBehaviour
             .AppendInterval(0.4f)
             .Append(group.DOFade(0f, attackStatChangeFadeOutDuration).SetEase(Ease.InQuad));
     }
-    private void UpdateHealthText(int value)
+    private Color _healthBaseColor;
+    private bool _healthBaseColorCaptured;
+
+    /// <summary>The health number, tinted while below <paramref name="max"/>. Set with the number, never ahead of it.</summary>
+    private void SetHealthText(int value, int max)
+    {
+        if (healthtext == null) return;
+
+        if (!_healthBaseColorCaptured)
+        {
+            _healthBaseColor = healthtext.color;
+            _healthBaseColorCaptured = true;
+        }
+
+        healthtext.text = value.ToString();
+        var color = value < max ? _healthBaseColor * damagedHealthTint : _healthBaseColor;
+        color.a = healthtext.color.a;
+        healthtext.color = color;
+    }
+
+    private void UpdateHealthText(int value, int max)
     {
         if (!_hasHealthValue)
         {
-            healthtext.text = value.ToString();
+            SetHealthText(value, max);
             _lastHealth = value;
             _hasHealthValue = true;
             return;
@@ -299,7 +322,7 @@ public class MinionView : MonoBehaviour
 
         DeferVisual(delay, () =>
         {
-            healthtext.text = value.ToString();
+            SetHealthText(value, max);
             if (delta > 0)
                 PlayHealthStatChange(delta);
             else if (delta < 0)

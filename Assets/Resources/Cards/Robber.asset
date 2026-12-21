@@ -13,8 +13,8 @@ MonoBehaviour:
   m_Name: Robber
   m_EditorClassIdentifier: 
   actionHolder: {fileID: 11400000, guid: 1f779a62abab5c049b5462640f34ddf7, type: 2}
-  minionArt: {fileID: 1661066898, guid: 7427ef21f7f9dde48938a7ac55e71d93, type: 3}
-  cardArt: {fileID: 2921582248888115325, guid: 7427ef21f7f9dde48938a7ac55e71d93, type: 3}
+  minionArt: {fileID: 1661066898, guid: 297050410eb18614ab59fa35fb658804, type: 3}
+  cardArt: {fileID: 2921582248888115325, guid: 297050410eb18614ab59fa35fb658804, type: 3}
   cardName: Thief
   desc: 'Ignition: Draw a card and Steal a random Card from Opponent''s deck.'
   attack: 2
@@ -26,6 +26,7 @@ MonoBehaviour:
   canMove: 1
   canAttack: 1
   canAttackManually: 1
+  attacksPerTurn: 1
   type: 0
   selectionIntent: 0
   aiIntent: 0
@@ -132,6 +133,9 @@ MonoBehaviour:
     m_PersistentCalls:
       m_Calls: []
   OnAnyMinionSummoned:
+    m_PersistentCalls:
+      m_Calls: []
+  OnThisMinionSummoned:
     m_PersistentCalls:
       m_Calls: []
   OnOwnerDrewCard:

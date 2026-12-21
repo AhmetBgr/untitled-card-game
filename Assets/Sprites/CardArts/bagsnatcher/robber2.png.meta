@@ -1,10 +1,10 @@
 fileFormatVersion: 2
-guid: 7427ef21f7f9dde48938a7ac55e71d93
+guid: 297050410eb18614ab59fa35fb658804
 TextureImporter:
   internalIDToNameTable:
   - first:
-      213: 8121798745765309480
-    second: robber_0
+      213: 2073812810037944610
+    second: robber2_0
   externalObjects: {}
   serializedVersion: 13
   mipmaps:
@@ -98,6 +98,19 @@ TextureImporter:
     forceMaximumCompressionQuality_BC6H_BC7: 0
   - serializedVersion: 4
     buildTarget: Android
+    maxTextureSize: 2048
+    resizeAlgorithm: 0
+    textureFormat: -1
+    textureCompression: 1
+    compressionQuality: 50
+    crunchedCompression: 0
+    allowsAlphaSplitting: 0
+    overridden: 0
+    ignorePlatformSupport: 0
+    androidETC2FallbackOverride: 0
+    forceMaximumCompressionQuality_BC6H_BC7: 0
+  - serializedVersion: 4
+    buildTarget: WebGL
     maxTextureSize: 2048
     resizeAlgorithm: 0
     textureFormat: -1

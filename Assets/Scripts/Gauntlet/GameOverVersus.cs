@@ -25,6 +25,9 @@ using UnityEngine.UI;
 ///   * Proceed, once nothing is owed, on every tab: a click goes straight to the fight
 ///     (<see cref="GauntletRun.FightNextBattle"/>). The match-up is shown by the reloaded Game scene
 ///     itself, over its fresh board (<see cref="VersusIntro"/>).
+///   * Shop, in Proceed's place once the run's shop is open (<see cref="GauntletRun.ShopUnlocked"/>), on
+///     every tab but the Shop, until the Shop tab has been opened: a click opens it, and Proceed is up
+///     there instead -- and, from then on, on every tab again. The shop is not to be missed, only seen.
 ///
 /// They were one button swapping its label; they are two so each can be styled, placed and sounded on its
 /// own. Left without a Collect Rewards button authored, the Proceed button falls back to the old single
@@ -48,6 +51,15 @@ public class GameOverVersus : MonoBehaviour
 
     [Tooltip("How long a button takes to fade in or out when it comes and goes.")]
     [SerializeField] private float fadeDuration = 0.2f;
+
+    [Header("Shop")]
+    [Tooltip("Up in Proceed's place once the run's shop is open (GauntletRun.ShopUnlocked), on every tab " +
+             "but the Shop: a click opens the Shop tab, which is where Proceed then is. Left empty, " +
+             "Proceed shows on every tab whether the shop is open or not.")]
+    [SerializeField] private Button shopButton;
+
+    [Tooltip("What fades it, as above. Left empty, the button's own object is used.")]
+    [SerializeField] private CanvasGroup shopGroup;
 
     [Header("Collect Rewards")]
     [Tooltip("The separate button that goes back to the rewards the battle still owes. Left empty, the " +
@@ -93,6 +105,15 @@ public class GameOverVersus : MonoBehaviour
 
     private Pill _proceed;
 
+    /// <summary>The way to the shop that stands in for Proceed once the shop is open, or null where there is none.</summary>
+    private Pill _shop;
+
+    /// <summary>The Shop tab has been opened since the panel last came up: Proceed no longer waits on it.</summary>
+    private bool _shopVisited;
+
+    // A fresh visit to the panel -- the next battle's result -- sends the player by the shop again.
+    private void OnEnable() => _shopVisited = false;
+
     /// <summary>The separate Collect Rewards button, or null where Proceed stands in for both.</summary>
     private Pill _collect;
 
@@ -113,12 +134,19 @@ public class GameOverVersus : MonoBehaviour
         if (collectRewardsButton != null && collectRewardsButton != proceedButton)
             _collect = Build(collectRewardsButton, collectGroup, ref collectLabel);
 
+        if (shopButton != null && shopButton != proceedButton)
+        {
+            TextMeshProUGUI shopLabel = null;
+            _shop = Build(shopButton, shopGroup, ref shopLabel);
+        }
+
         CollectBreathingPieces();
 
         _intro = GetComponentInParent<GameOverPanelIntro>(true);
 
         if (proceedButton != null) proceedButton.onClick.AddListener(Go);
         if (_collect != null) _collect.button.onClick.AddListener(Collect);
+        if (_shop != null) _shop.button.onClick.AddListener(OpenShop);
 
         Refresh();
     }
@@ -219,6 +247,7 @@ public class GameOverVersus : MonoBehaviour
     {
         if (_proceed != null) _proceed.group.DOKill();
         if (_collect != null) _collect.group.DOKill();
+        if (_shop != null) _shop.group.DOKill();
 
         if (_breathing == null) return;
         foreach (var piece in _breathing)
@@ -244,9 +273,17 @@ public class GameOverVersus : MonoBehaviour
         // offering a way back to rewards the player is already taking is no offer at all.
         bool up = InRun && !GameOverDraft.Active && entered && !PickShowing;
 
+        // Once the shop is open, the way on goes by way of it, so it is not missed: until the Shop tab has
+        // been opened, its button stands where Proceed would off that tab. Once it has been seen, Proceed
+        // is back on every tab for the rest of this visit to the panel.
+        bool onShop = tabs != null && tabs.Current == GameOverTabs.TabKind.Shop;
+        if (onShop && GauntletRun.ShopUnlocked) _shopVisited = true;
+        bool shopShown = up && ready && _shop != null && GauntletRun.ShopUnlocked && !onShop && !_shopVisited;
+        Show(_shop, shopShown);
+
         // The way on, once nothing is owed; and, with no Collect Rewards button of its own, the way back
         // to the rewards as well -- shown then only on the tabs they are not on.
-        bool proceedShown = up && (ready || _leaving || (_collect == null && !onResult));
+        bool proceedShown = up && !shopShown && (ready || _leaving || (_collect == null && !onResult));
         Show(_proceed, proceedShown);
 
         // The way back to the rewards: owed, and another tab being read. It breathes while it is up.
@@ -350,6 +387,15 @@ public class GameOverVersus : MonoBehaviour
         if (_leaving || !InRun) return;
 
         ShowRewards();
+    }
+
+    /// <summary>To the Shop tab, where Proceed is once the shop is open: what the Shop button does.</summary>
+    public void OpenShop()
+    {
+        if (_leaving || !InRun) return;
+
+        var tabs = GameOverTabs.Resolve();
+        if (tabs != null) tabs.Open(GameOverTabs.TabKind.Shop);
     }
 
     /// <summary>Back to the Result tab, where the rewards panel waits, from whichever tab is open.</summary>

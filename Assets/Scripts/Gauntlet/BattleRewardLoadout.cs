@@ -125,6 +125,20 @@ public class BattleRewardLoadout : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// The chip <paramref name="perk"/> lands on once taken: the slot of the perk it upgrades, when it is
+    /// the upgrade of one the hero has, else the first free slot (<see cref="PassiveSlot"/>).
+    /// </summary>
+    public PassiveChipButton PassiveSlotFor(HeroPassiveSO perk)
+    {
+        var replaced = GauntletRun.PerkUpgradedBy(perk);
+        var chips = hero?.passiveChips;
+        if (replaced != null && chips != null)
+            foreach (var chip in chips)
+                if (chip != null && chip.Passive == replaced) return chip;
+        return PassiveSlot;
+    }
+
     public void Hide()
     {
         Shift(false);

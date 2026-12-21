@@ -1,0 +1,78 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: e06976ff3bd5dfc45848a9c709d3db43, type: 3}
+  m_Name: ShopPool
+  m_EditorClassIdentifier: Assembly-CSharp::ShopPoolSO
+  bonuses:
+  - bonus: {fileID: 11400000, guid: b9e362f901b75a44babb49692788eb7e, type: 2}
+    price: 40
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 49e5c22a890899f438ebbe54e5fdae0c, type: 2}
+    price: 36
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 8d75fb79e41ea5d49bc4dc2bc774f9fa, type: 2}
+    price: 26
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 866e7e0e5ded53445861d97b1cfb9002, type: 2}
+    price: 60
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 39a182262c6adee478c97a85fc49a2e2, type: 2}
+    price: 40
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 947f9e6c9740d3742a27f18feb8db94e, type: 2}
+    price: 30
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 9da5528bbab33ea4ab1626c4437e77b9, type: 2}
+    price: 60
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: aa2b68ebfe60520428b19e5ae69ab577, type: 2}
+    price: 50
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 5d2e61a65c7b20641bb80b6ef92992e5, type: 2}
+    price: 50
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 47e5275b8f630714087a71dda898e927, type: 2}
+    price: 40
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  - bonus: {fileID: 11400000, guid: 3cb83a31fd06a994586a470fd9e72c1f, type: 2}
+    price: 44
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  rest:
+    bonus: {fileID: 11400000, guid: dc82b903f8f8475468327de2ad5c559a, type: 2}
+    price: 30
+    weight: 10
+    minWins: 0
+    maxPerRun: 0
+  baseCards: {fileID: 0}
+  upgradedCards: {fileID: 0}

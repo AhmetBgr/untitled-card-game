@@ -23,6 +23,9 @@ public class DeckCardTooltip : MonoBehaviour
     [Tooltip("Space between the normal card and its forged version, in this panel's units: enough for " +
              "the stat badges that hang off the cards' corners to stay clear of each other.")]
     [SerializeField] private float pairGap = 24f;
+    [Tooltip("Show only the forged version, and nothing for a card that has none (or is forged already): " +
+             "for a card that is itself on screen, like the shop's.")]
+    [SerializeField] private bool forgedOnly;
 
     [Header("Backdrop")]
     [Tooltip("Sliced panel drawn behind the cards, the way the perk tooltip is boxed. None for bare cards.")]
@@ -32,6 +35,10 @@ public class DeckCardTooltip : MonoBehaviour
     [SerializeField] private float backdropPadding = 24f;
 
     [Header("Placement")]
+    [Tooltip("Hang the tooltip under the entry, centred on it, instead of beside it (the side facing the " +
+             "middle of the screen). Gap is then the space under the entry: leave room for a card that " +
+             "swells on hover.")]
+    [SerializeField] private bool below;
     [Tooltip("The deck list's visible box, which the whole tooltip (backdrop included) keeps gap clear " +
              "of. The hovered entry itself when empty.")]
     [SerializeField] private RectTransform keepClearOf;
@@ -56,6 +63,18 @@ public class DeckCardTooltip : MonoBehaviour
         if (card == null || entry == null || !EnsurePreviews()) return;
 
         Versions(card, out CardSO normal, out CardSO forged);
+
+        // The forged version alone, in the first slot; nothing to show when there is none to forge into.
+        if (forgedOnly)
+        {
+            normal = card.isUpgraded ? null : card.upgradedVersion;
+            forged = null;
+            if (normal == null)
+            {
+                Hide();
+                return;
+            }
+        }
 
         Fill(_normal, normal);
         Fill(_forged, forged);
@@ -92,11 +111,24 @@ public class DeckCardTooltip : MonoBehaviour
         Rect box = CardTooltipBackdrop.LocalBounds(new[] { keepClearOf != null ? keepClearOf : entry }, self);
         Rect screen = CardTooltipBackdrop.LocalBounds(new[] { (RectTransform)root.transform }, self);
 
-        bool toLeft = box.center.x > screen.center.x;
-        float dx = toLeft ? box.xMin - gap - bounds.xMax : box.xMax + gap - bounds.xMin;
-        float dy = CardTooltipBackdrop.ShiftInside(bounds, screen, screenMargin).y;
+        Vector3 delta;
+        if (below)
+        {
+            // Centred under the entry, then nudged back inside the screen on either axis.
+            float dx = box.center.x - bounds.center.x;
+            float dy = box.yMin - gap - bounds.yMax;
+            var moved = new Rect(bounds.x + dx, bounds.y + dy, bounds.width, bounds.height);
+            Vector2 inside = CardTooltipBackdrop.ShiftInside(moved, screen, screenMargin);
+            delta = new Vector3(dx + inside.x, dy + inside.y, 0f);
+        }
+        else
+        {
+            bool toLeft = box.center.x > screen.center.x;
+            float dx = toLeft ? box.xMin - gap - bounds.xMax : box.xMax + gap - bounds.xMin;
+            float dy = CardTooltipBackdrop.ShiftInside(bounds, screen, screenMargin).y;
+            delta = new Vector3(dx, dy, 0f);
+        }
 
-        var delta = new Vector3(dx, dy, 0f);
         _normal.rect.localPosition += delta;
         _forged.rect.localPosition += delta;
         if (_backdrop != null) _backdrop.localPosition += delta;

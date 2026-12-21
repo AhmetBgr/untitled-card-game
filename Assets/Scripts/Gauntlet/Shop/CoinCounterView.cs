@@ -3,9 +3,10 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// The run's banked coins (<see cref="GauntletRun.Coins"/>): on the match HUD, and over the shop. Only the
-/// total is shown -- what the battle being fought will pay is not counted up while it is played; it is
-/// paid out on the rewards panel once the battle is won. Hidden outside a Forged in Battle run.
+/// The run's banked coins (<see cref="GauntletRun.Coins"/>), shown only on the end-of-match panel: it hangs
+/// under the tab bar, so it is up on every tab and drops in with the bar. The match HUD carries no coin
+/// counter. What a battle pays is paid out on the rewards panel once it is won. Hidden outside a Forged in
+/// Battle run.
 /// </summary>
 public class CoinCounterView : MonoBehaviour
 {

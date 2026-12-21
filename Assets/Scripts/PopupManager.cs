@@ -211,24 +211,33 @@ public class PopupManager : Singleton<PopupManager>
             else GameOver?.Invoke(won);
         }
 
-        float openDuration = OpenPopup(gameOverPopup, won, resolvedDelay, restored);
-
         // A won run battle opens its rewards beside the panel, scaling in with it, and milestone rows land
-        // as the panel's XP track fills. Must follow OpenPopup: the track reads its base XP there, before
-        // the rewards panel credits the battle's score. The rewards panel's Proceed is the way out, so the
-        // panel's own is hidden while it is up; a loss or a finished run keeps it.
+        // as the panel's XP track fills. Opened inside OpenPopup, between the track reading its base XP
+        // (before the rewards panel credits the battle's score) and the entrance posing the panel: whether
+        // the column is up decides where the Result tab rests, so it must be settled before the entrance
+        // measures how far off screen the tab's pieces wait. The rewards panel's Proceed is the way out,
+        // so the panel's own is hidden while it is up; a loss or a finished run keeps it.
         bool rewardsShown = false;
         var rewards = BattleRewardsPanel.Resolve();
-        if (won && GauntletRun.IsActive && rewards != null)
+        var intro = gameOverPopup.GetComponent<GameOverPanelIntro>();
+
+        OpenPopup(gameOverPopup, won, resolvedDelay, restored, beforeEntrance: openDuration =>
         {
-            var xpTrack = gameOverPopup.GetComponentInChildren<BattleXpTrack>(true);
-            // Its rows wait out the panel's entrance: the column they sit in is still sliding in.
-            rewardsShown = rewards.Show(resolvedDelay + openDuration, xpTrack,
-                gameOverPopup.GetComponent<CanvasGroup>());
-        }
-        // Nothing to hand out -- a loss, a decided run, Quick Play: the column is not left showing its
-        // authored placeholder rows.
-        if (!rewardsShown && rewards != null) rewards.gameObject.SetActive(false);
+            if (won && GauntletRun.IsActive && rewards != null)
+            {
+                var xpTrack = BattleXpTrack.Resolve(gameOverPopup);
+                // Its rows wait out the panel's entrance: the column they sit in is still sliding in.
+                rewardsShown = rewards.Show(resolvedDelay + openDuration, xpTrack,
+                    gameOverPopup.GetComponent<CanvasGroup>());
+            }
+            // Nothing to hand out -- a loss, a decided run, Quick Play: the column is not left showing its
+            // authored placeholder rows.
+            if (!rewardsShown && rewards != null) rewards.gameObject.SetActive(false);
+
+            // Without the rewards column beside it, a run's Result tab moves to the middle of the panel.
+            if (intro != null) intro.SetRewardsShown(rewardsShown);
+        });
+
         if (exitButton != null) exitButton.gameObject.SetActive(!rewardsShown);
     }
 
@@ -254,7 +263,9 @@ public class PopupManager : Singleton<PopupManager>
 
     /// <param name="restored">A saved end-of-match screen to show as it was, instead of this match's live stats.</param>
     /// <param name="draft">The run's draft (<see cref="OpenDraft"/>): no match, so no stats and no XP to show.</param>
-    private float OpenPopup(Transform popup, bool won, float delay, ResultsSave restored, bool draft = false)
+    /// <param name="beforeEntrance">Run once the panel is filled, just before its entrance poses it, with how long the entrance takes.</param>
+    private float OpenPopup(Transform popup, bool won, float delay, ResultsSave restored, bool draft = false,
+        System.Action<float> beforeEntrance = null)
     {
         CloseCurPopup();
         curPopup = popup;
@@ -279,7 +290,7 @@ public class PopupManager : Singleton<PopupManager>
         // In a run, the panel also carries the milestone track, which fills with the score being tallied.
         // Wired before the reveal starts so it is on screen from the first number, and left to itself on
         // panels without one.
-        var xpTrack = popup.GetComponentInChildren<BattleXpTrack>(true);
+        var xpTrack = BattleXpTrack.Resolve(popup);
         if (draft)
         {
             // Nothing was fought: the stats and the track are left as they are, on the Result tab no one can open.
@@ -297,6 +308,8 @@ public class PopupManager : Singleton<PopupManager>
             // The stats view reveals its rows one by one; hold them until the panel has finished arriving.
             if (statsView != null) statsView.Show(won, delay + openDuration);
         }
+
+        beforeEntrance?.Invoke(openDuration);
 
         // Posed for the entrance now, played after the delay, so the board is clear of the panel until then.
         // The run's draft has no entrance: the scene opens with it already up.

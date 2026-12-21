@@ -3,37 +3,47 @@ using System.Collections.Generic;
 using UnityEngine;
 
 /// <summary>
-/// What a <see cref="BonusSO"/> does. <see cref="GauntletRun"/> applies it; who can hold which effect is
-/// <see cref="BonusSO.ForPlayer"/> and <see cref="BonusSO.ForEnemy"/>.
+/// What a <see cref="BonusSO"/> does. <see cref="GauntletRun"/> applies it, to either side's hero: every
+/// effect works for the player and for an enemy alike, except <see cref="UpgradedDeck"/> (enemy only, see
+/// <see cref="BonusSO.ForPlayer"/>). Where the player gets a choice, an enemy is dealt the same options and
+/// one is taken for it at random.
 /// </summary>
 public enum BonusEffect
 {
     /// <summary>Nothing: a bonus still being authored. Never rolled.</summary>
     None = 0,
-    /// <summary>Player: draft upgraded cards, one pick at a time. Amount = picks.</summary>
+    /// <summary>Upgraded cards join the deck. Player: drafted one pick at a time. Enemy: random. Amount = cards.</summary>
     UpgradedCards = 1,
-    /// <summary>Player: draft one extra passive for the hero. Amount = passives offered.</summary>
+    /// <summary>One extra perk for the hero. Player: picked out of Amount offered. Enemy: random.</summary>
     NewPerk = 2,
-    /// <summary>Either side: one of the hero's passives, picked at random, is swapped for its forged version.</summary>
+    /// <summary>One of the hero's perks, picked at random, is swapped for its forged version.</summary>
     ForgePerk = 3,
-    /// <summary>Either side: more health for the hero. Amount = health.</summary>
+    /// <summary>More health for the hero. Amount = health.</summary>
     BonusHealth = 4,
-    /// <summary>Player: more attack for the hero. Amount = attack.</summary>
+    /// <summary>More attack for the hero. Amount = attack.</summary>
     BonusAttack = 5,
-    /// <summary>Either side: more cards in the starting hand, every battle. Amount = cards.</summary>
+    /// <summary>More cards in the starting hand, every battle. Amount = cards.</summary>
     BiggerHand = 6,
-    /// <summary>Player: pick one of a few random cards of the deck; a second copy is added. Amount = cards offered.</summary>
+    /// <summary>
+    /// Amount random cards of the deck are offered; a second copy of one is added. Player: picks it.
+    /// Enemy: random.
+    /// </summary>
     DuplicateCard = 7,
-    /// <summary>Enemy: the first few minions it summons get +Amount/+Amount. Count = how many minions.</summary>
+    /// <summary>The first Count minions summoned each battle get +Amount/+Amount.</summary>
     StrongerMinions = 8,
-    /// <summary>Enemy: its deck is made of upgraded cards, on a balanced curve, duplicates allowed. Amount = deck size.</summary>
+    /// <summary>Enemy only: its deck is made of upgraded cards, on a balanced curve, duplicates allowed. Amount = deck size.</summary>
     UpgradedDeck = 9,
-    /// <summary>Enemy: a random extra passive. The only bonus an enemy can roll more than once.</summary>
+    /// <summary>A random extra perk for the hero. The only bonus an enemy can roll more than once.</summary>
     ExtraPassive = 10,
-    /// <summary>Enemy: it starts with a random minion already on its spawn row. Amount = the minion's mana cost.</summary>
+    /// <summary>Every battle starts with a random minion already on the hero's spawn row. Amount = the minion's mana cost.</summary>
     StartingMinion = 11,
-    /// <summary>Enemy: its mana ramp starts higher. Amount = max mana on its first turn.</summary>
+    /// <summary>The mana ramp starts higher. Amount = max mana on the first turn.</summary>
     StartingMana = 12,
+    /// <summary>
+    /// Player only, one use: heals the hero's carried health by Amount, never past its max. Spent on the
+    /// spot, so it is not a lasting bonus. Only offered while the hero is hurt.
+    /// </summary>
+    Rest = 13,
 }
 
 /// <summary>
@@ -43,16 +53,20 @@ public enum BonusEffect
 ///
 /// The same asset type serves every pool of <see cref="GauntletConfigSO"/>: the milestone pools
 /// (<see cref="GauntletConfigSO.randomBonusPool"/>, <see cref="GauntletConfigSO.finalBonusPool"/>), the shop
-/// (<see cref="GauntletConfigSO.shopBonuses"/>) and the enemies' (<see cref="GauntletConfigSO.enemyBonusPool"/>).
-/// Which pools a bonus makes sense in depends on its effect: see <see cref="ForPlayer"/>,
-/// <see cref="ForEnemy"/> and <see cref="OwesPick"/>. Two assets can share an effect (a +3 and a +6 health
-/// bonus, say); they are told apart by asset, never by effect.
+/// (<see cref="GauntletConfigSO.shopPool"/>, which also holds its price) and the enemies'
+/// (<see cref="GauntletConfigSO.enemyBonusPool"/>).
+/// A bonus is not tied to a side: the same asset can sit on a milestone, in the shop and in the enemy
+/// pool, so its wording should read for either hero ("Start every battle at {0} mana", not "It starts...").
+/// The few limits come from the effect: see <see cref="ForPlayer"/>, <see cref="ForEnemy"/> and
+/// <see cref="OwesPick"/>. Two assets can share an effect (a +3 and a +5 health bonus, say); they are
+/// told apart by asset, never by effect, and named for what they give rather than for who gets it.
 ///
 /// Every line of wording is a format string: <c>{0}</c> is <see cref="amount"/> -- or, on the lines that
 /// name something the bonus touched, that name -- and <c>{1}</c> is <see cref="count"/>.
 ///
 /// Saves store a bonus by asset name and resolve it back through <see cref="GauntletConfigSO.FindBonus"/>,
-/// so asset names must be unique; the assets live under Resources/<see cref="ResourceFolder"/>.
+/// so asset names must be unique; the assets live under Resources/<see cref="ResourceFolder"/>. A renamed
+/// bonus keeps its old names in <see cref="formerNames"/>, so runs saved before the rename still load.
 /// </summary>
 [CreateAssetMenu(fileName = "Bonus", menuName = "Game Modes/Bonus")]
 public class BonusSO : ScriptableObject
@@ -69,12 +83,13 @@ public class BonusSO : ScriptableObject
     [Tooltip("How much of the effect. {0} in the wording.\n" +
              "Bonus Health / Bonus Attack: the stat added.\n" +
              "Bigger Hand: extra starting cards.\n" +
-             "Upgraded Cards: cards drafted (one pick each).\n" +
-             "New Perk / Duplicate Card: options offered.\n" +
+             "Upgraded Cards: cards added (the player drafts each one).\n" +
+             "New Perk / Duplicate Card: options offered (an enemy takes one at random).\n" +
              "Stronger Minions: attack and health added to each minion.\n" +
-             "Upgraded Deck: cards in the deck.\n" +
+             "Upgraded Deck (enemy only): cards in the deck.\n" +
              "Starting Minion: the minion's mana cost.\n" +
              "Starting Mana: max mana on the first turn.\n" +
+             "Rest: health restored.\n" +
              "Forge Perk / Extra Passive: unused.")]
     [Min(0)] public int amount = 1;
 
@@ -86,17 +101,18 @@ public class BonusSO : ScriptableObject
              "amount. Empty uses the asset's name.")]
     public string displayName = "";
 
-    [Tooltip("What the bonus does. {0} is the amount ({1} the count) -- except on Starting Minion, where " +
-             "{0} is the minion the enemy starts with.")]
+    [Tooltip("What the bonus does, worded for either side's hero. {0} is the amount ({1} the count) -- " +
+             "except on Starting Minion, where {0} is the minion the hero starts with (\"a random 3-mana " +
+             "minion\" until one is rolled).")]
     [TextArea(2, 3)] public string description = "";
 
-    [Tooltip("What its row reads once the bonus has been taken. {0} is the amount, except on Forge Perk " +
-             "(the perk forged), New Perk (the perk picked) and Duplicate Card (the card copied). Empty " +
-             "uses the name.")]
+    [Tooltip("What its row reads once the player has taken the bonus. {0} is the amount, except on Forge " +
+             "Perk (the perk forged), New Perk / Extra Passive (the perk gained), Duplicate Card (the card " +
+             "copied) and Starting Minion (the minion). Empty uses the name.")]
     public string acquired = "";
 
-    [Tooltip("Instead of 'acquired' when the bonus had nothing left to give -- no perk to forge, no card " +
-             "to copy. Only Forge Perk, New Perk and Duplicate Card can land here.")]
+    [Tooltip("Instead of 'acquired' when the bonus had nothing left to give -- no perk to forge or learn, " +
+             "no card to copy, no minion of that cost.")]
     public string unavailable = "";
 
     [Header("Look")]
@@ -107,58 +123,25 @@ public class BonusSO : ScriptableObject
     [Tooltip("Tint for that icon. Ignored while the icon above is empty.")]
     public Color iconTint = Color.white;
 
-    [Header("Shop")]
-    [Tooltip("What it sells for when the shop stocks it. Always even.")]
-    [Min(0)] public int price = 30;
+    [Header("Saves")]
+    [Tooltip("Asset names this bonus went by before a rename. Runs saved under an old name still find it.")]
+    public List<string> formerNames = new List<string>();
 
     // ---------------------------------------------------------------- Who can hold it
 
-    /// <summary>The player's hero can hold it: it can sit on a milestone, and maybe in the shop.</summary>
-    public bool ForPlayer
-    {
-        get
-        {
-            switch (effect)
-            {
-                case BonusEffect.UpgradedCards:
-                case BonusEffect.NewPerk:
-                case BonusEffect.ForgePerk:
-                case BonusEffect.BonusHealth:
-                case BonusEffect.BonusAttack:
-                case BonusEffect.BiggerHand:
-                case BonusEffect.DuplicateCard:
-                    return true;
-                default:
-                    return false;
-            }
-        }
-    }
+    /// <summary>
+    /// The player's hero can hold it: every effect but Upgraded Deck, which would throw away the deck the
+    /// player drafted.
+    /// </summary>
+    public bool ForPlayer => effect != BonusEffect.None && effect != BonusEffect.UpgradedDeck;
 
-    /// <summary>An enemy can be rolled with it.</summary>
-    public bool ForEnemy
-    {
-        get
-        {
-            switch (effect)
-            {
-                case BonusEffect.ForgePerk:
-                case BonusEffect.BonusHealth:
-                case BonusEffect.BiggerHand:
-                case BonusEffect.StrongerMinions:
-                case BonusEffect.UpgradedDeck:
-                case BonusEffect.ExtraPassive:
-                case BonusEffect.StartingMinion:
-                case BonusEffect.StartingMana:
-                    return true;
-                default:
-                    return false;
-            }
-        }
-    }
+    /// <summary>An enemy can be rolled with it: every effect but Rest (an enemy starts each battle unhurt).</summary>
+    public bool ForEnemy => effect != BonusEffect.None && effect != BonusEffect.Rest;
 
     /// <summary>
     /// Taken by the player, it hands over a choice -- cards, or a perk -- instead of applying itself.
     /// Such a bonus can sit on a milestone but is never sold: the shop only stocks what applies on the spot.
+    /// An enemy never waits on a choice: one is taken for it when it is rolled.
     /// </summary>
     public bool OwesPick =>
         effect == BonusEffect.UpgradedCards
@@ -174,7 +157,11 @@ public class BonusSO : ScriptableObject
         || effect == BonusEffect.BonusAttack
         || effect == BonusEffect.BiggerHand
         || effect == BonusEffect.ForgePerk
-        || effect == BonusEffect.NewPerk;
+        || effect == BonusEffect.NewPerk
+        || effect == BonusEffect.ExtraPassive
+        || effect == BonusEffect.StrongerMinions
+        || effect == BonusEffect.StartingMinion
+        || effect == BonusEffect.StartingMana;
 
     // ---------------------------------------------------------------- Wording
 
@@ -231,14 +218,16 @@ public class BonusSO : ScriptableObject
         if (_byName == null)
         {
             _byName = new Dictionary<string, BonusSO>();
-            foreach (var bonus in Resources.LoadAll<BonusSO>(ResourceFolder))
+            var all = Resources.LoadAll<BonusSO>(ResourceFolder);
+            foreach (var bonus in all)
                 if (bonus != null && !_byName.ContainsKey(bonus.name)) _byName.Add(bonus.name, bonus);
+
+            // After every current name, so an old name never shadows a bonus that goes by it today.
+            foreach (var bonus in all)
+                if (bonus != null && bonus.formerNames != null)
+                    foreach (var former in bonus.formerNames)
+                        if (!string.IsNullOrEmpty(former) && !_byName.ContainsKey(former)) _byName.Add(former, bonus);
         }
         return _byName.TryGetValue(assetName, out var found) ? found : null;
     }
-
-#if UNITY_EDITOR
-    // Every coin amount in the game is even; keeps what is typed what is paid.
-    private void OnValidate() => price = GauntletConfigSO.EvenCoins(price);
-#endif
 }

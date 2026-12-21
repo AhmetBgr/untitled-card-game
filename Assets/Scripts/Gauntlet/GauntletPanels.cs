@@ -160,6 +160,9 @@ public static class GauntletPlayerBonuses
         // Bonuses bought in the shop last just as long.
         foreach (var bonus in GauntletRun.ShopBonuses) Count(bonus);
 
+        // So do the ones picked on level-ups.
+        foreach (var bonus in GauntletRun.HeldLevelBonuses) Count(bonus);
+
         void Count(BonusSO bonus)
         {
             if (bonus == null || !bonus.Lasting) return;
@@ -175,28 +178,19 @@ public static class GauntletPlayerBonuses
     }
 
     /// <summary>
-    /// Fills <paramref name="list"/> with one row per lasting bonus, cloning
-    /// <paramref name="prefab"/> into <paramref name="rows"/> as more are needed and hiding the spares.
-    /// Returns how many rows are showing.
+    /// Fills <paramref name="list"/> with one collapsed icon per lasting bonus, scattered over its area
+    /// (<see cref="BonusIcon.Fill"/>). Returns how many icons are showing.
     /// </summary>
-    public static int Fill(RectTransform list, BonusRow prefab, List<BonusRow> rows)
+    public static int Fill(RectTransform list, BonusIcon prefab, List<BonusIcon> icons)
     {
         var listed = new List<BonusSO>();
         var stacks = new List<int>();
         Collect(listed, stacks);
 
-        if (list == null || prefab == null) return listed.Count;
-
-        while (rows.Count < listed.Count)
-            rows.Add(Object.Instantiate(prefab, list));
-
-        for (int i = 0; i < rows.Count; i++)
-        {
-            bool used = i < listed.Count;
-            rows[i].gameObject.SetActive(used);
-            if (used) rows[i].Show(listed[i], stacks[i]);
-        }
-        return listed.Count;
+        var held = new List<BonusSO>();
+        for (int i = 0; i < listed.Count; i++)
+            for (int n = 0; n < stacks[i]; n++) held.Add(listed[i]);
+        return BonusIcon.Fill(list, prefab, icons, held, SelectionSide.Player);
     }
 }
 
@@ -252,7 +246,7 @@ public static class GauntletNextMatch
         var enemy = GauntletRun.PreviewEnemy(encounterIndex);
 
         if (enemyHero != null)
-            enemyHero.Show(enemy?.Hero, enemy?.StartingHealth ?? 0, enemy?.Hero != null ? enemy.Hero.attack : 0, enemy?.Passives);
+            enemyHero.Show(enemy?.Hero, enemy?.StartingHealth ?? 0, enemy?.StartingAttack ?? 0, enemy?.Passives);
 
         if (headerText != null)
             headerText.text = encounter != null && !string.IsNullOrEmpty(encounter.label)
@@ -301,19 +295,20 @@ public static class GauntletNextMatch
             foreach (var b in bonuses) if (b == bonus) stacks++;
 
             rules.Append($"<color=#FFD36B>{GauntletRun.BonusName(bonus)}{(stacks > 1 ? $" x{stacks}" : "")}</color>: " +
-                         GauntletRun.BonusDescription(bonus) + "\n");
+                         GauntletRun.BonusDescription(bonus, SelectionSide.Opponent) + "\n");
         }
 
         return rules.ToString();
     }
 
-    /// <summary>A hero as an enemy would field it this battle (the encounter's health scaling).</summary>
+    /// <summary>A hero as an enemy would field it this battle (the encounter's health scaling, its Bonus Attack).</summary>
     /// <param name="passives">Shown in place of the hero's own passives when given (an enemy whose bonuses changed them).</param>
     public static void RefreshHero(GauntletHeroPanelView panel, HeroSO hero,
         IReadOnlyList<HeroPassiveSO> passives = null)
     {
         if (panel == null) return;
-        panel.Show(hero, hero != null ? EnemyStartingHealth(hero) : 0, hero != null ? hero.attack : 0, passives);
+        panel.Show(hero, hero != null ? EnemyStartingHealth(hero) : 0,
+            hero != null ? GauntletRun.EnemyStartingAttack(hero.attack) : 0, passives);
     }
 
     /// <summary>Same scaling (and Bonus Health) <see cref="GauntletRun.ApplyEnemySetup"/> applies in the match.</summary>

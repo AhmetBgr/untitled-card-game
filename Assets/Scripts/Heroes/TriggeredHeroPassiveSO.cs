@@ -32,12 +32,26 @@ public class TriggeredHeroPassiveSO : HeroPassiveSO
              "and of `actions`; 0 means the passive leaves the statline alone.")]
     [SerializeField] private int heroAttackModifier = 0;
 
+    [Tooltip("Extra cards the owner draws at the start of the battle, after the normal opening hand. " +
+             "Independent of the trigger and of `actions`; 0 means none.")]
+    [Min(0)] [SerializeField] private int extraStartingCards = 0;
+
+    [Header("Owner Gates")]
+    [Tooltip("Only fire when the owner's hand is empty. Read when the trigger fires (meant for OwnerTurnEnd).")]
+    [SerializeField] private bool requireEmptyHand = false;
+
+    [Tooltip("Only fire when the owner has at least this much unspent mana. 0 = no constraint. " +
+             "Read when the trigger fires (meant for OwnerTurnEnd).")]
+    [Min(0)] [SerializeField] private int minUnspentMana = 0;
+
     [Tooltip("ActionHolder verbs, run in order. Selection verbs first, then the effect.")]
     public UnityEvent actions;
 
     public override HeroPassiveTrigger Trigger => trigger;
 
     public override bool SuppressesCounterAttack => suppressesCounterAttack;
+
+    public override int ExtraStartingCards => extraStartingCards;
 
     /// <summary>
     /// Stamps heroAttackModifier onto the hero's own attack. Deliberately NOT clamped at 0: a hero whose
@@ -70,6 +84,16 @@ public class TriggeredHeroPassiveSO : HeroPassiveSO
         {
             int n = Mathf.Max(1, everyNTurns);
             if (ctx.ownerTurnNumber <= 0 || ctx.ownerTurnNumber % n != 0) return false;
+        }
+
+        if (requireEmptyHand || minUnspentMana > 0)
+        {
+            Agent owner = ctx.owner;
+            if (owner == null) return false;
+
+            // Counted rather than UpdateHand()-ed: Matches is a gate and must not mutate the hand.
+            if (requireEmptyHand && owner.hand.Exists(c => c != null)) return false;
+            if (minUnspentMana > 0 && owner.availibleMana < minUnspentMana) return false;
         }
 
         // Triggers with no subject (turn boundaries) have nothing to filter.

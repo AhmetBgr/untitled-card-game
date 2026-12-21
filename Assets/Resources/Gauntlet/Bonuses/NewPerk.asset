@@ -16,9 +16,9 @@ MonoBehaviour:
   amount: 3
   count: 0
   displayName: New Perk
-  description: Draft a new perk for your hero
+  description: Learn a new perk, chosen from {0}
   acquired: New Perk
   unavailable: No new perks left to learn
   icon: {fileID: 21300000, guid: e916027c671f16047aac54ac00d5979f, type: 3}
   iconTint: {r: 1, g: 1, b: 1, a: 1}
-  price: 0
+  formerNames: []

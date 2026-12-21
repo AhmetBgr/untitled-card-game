@@ -1,0 +1,72 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7178b24e5752bd24ebe73c1026f5746b, type: 3}
+  m_Name: 5-Rogue
+  m_EditorClassIdentifier: 
+  actionHolder: {fileID: 11400000, guid: 1f779a62abab5c049b5462640f34ddf7, type: 2}
+  minionArt: {fileID: 1661066898, guid: 7427ef21f7f9dde48938a7ac55e71d93, type: 3}
+  cardArt: {fileID: 2921582248888115325, guid: 7427ef21f7f9dde48938a7ac55e71d93, type: 3}
+  cardName: Rogue
+  desc: Enemy attacks have a 15% chance to miss this hero completely.
+  attack: 2
+  health: 14
+  cost: 0
+  range: 1
+  armor: 0
+  collisionDamage: 0
+  canMove: 1
+  canAttack: 1
+  canAttackManually: 0
+  attacksPerTurn: 1
+  type: 0
+  selectionIntent: 0
+  aiIntent: 0
+  aiEffectMagnitude: 0
+  aiRemovesTarget: 0
+  upgradedVersion: {fileID: 0}
+  normalVersion: {fileID: 0}
+  isUpgraded: 0
+  defHealth: 14
+  OnPlay:
+    m_PersistentCalls:
+      m_Calls: []
+  OnDeath:
+    m_PersistentCalls:
+      m_Calls: []
+  OnTurnStart:
+    m_PersistentCalls:
+      m_Calls: []
+  OnOwnerTurnEnd:
+    m_PersistentCalls:
+      m_Calls: []
+  OnAnyMinionSummoned:
+    m_PersistentCalls:
+      m_Calls: []
+  OnThisMinionSummoned:
+    m_PersistentCalls:
+      m_Calls: []
+  OnOwnerDrewCard:
+    m_PersistentCalls:
+      m_Calls: []
+  OnMinionCollided:
+    m_PersistentCalls:
+      m_Calls: []
+  OnTookDamage:
+    m_PersistentCalls:
+      m_Calls: []
+  BonusEvents:
+    m_PersistentCalls:
+      m_Calls: []
+  heroName: PlayerHero
+  archetype: 9
+  passives:
+  - {fileID: 11400000, guid: a2ef281a905edf84e97850ce7accceb3, type: 2}

@@ -442,6 +442,8 @@ public class GameManager : Singleton<GameManager>
         // After Register, so the carried attack replaces the passives' self-stat stamp instead of
         // stacking it again. No-op outside a run and before the first win.
         GauntletRun.RestorePlayerHero(player != null ? player.hero : null);
+        // A final battle against a copy of the player puts the same carried statline on the enemy's hero.
+        GauntletRun.RestoreMirrorHero(opponent != null ? opponent.hero : null);
 
         // The match-up, over the board: it hides the heroes and their passives, waits for a click, then
         // lands them on the board. Nothing is dealt until it has.
@@ -452,10 +454,11 @@ public class GameManager : Singleton<GameManager>
         //Debug.Log("Setting up game...");
         yield return new WaitForSeconds(0.5f);
 
-        // A blessed enemy may start with a minion on the board. After Register, so hero auras stamp it,
-        // and after the wait above: the board's cells register with the grid in their own Start, which
-        // has not run yet when this coroutine begins.
-        GauntletRun.SummonStartingMinion(opponent);
+        // Either side may start with minions on the board (Starting Minion bonus). After Register, so hero
+        // auras stamp them, and after the wait above: the board's cells register with the grid in their
+        // own Start, which has not run yet when this coroutine begins.
+        GauntletRun.SummonStartingMinions(player, SelectionSide.Player);
+        GauntletRun.SummonStartingMinions(opponent, SelectionSide.Opponent);
 
         player.DrawCard();
         yield return new WaitForSeconds(0.5f);
@@ -482,6 +485,18 @@ public class GameManager : Singleton<GameManager>
             yield return new WaitForSeconds(0.5f);
         }
         for (int i = GauntletRun.ExtraStartingCardsFor(SelectionSide.Opponent); i > 0; i--)
+        {
+            opponent.DrawCard();
+            yield return new WaitForSeconds(0.5f);
+        }
+
+        // Hero passives that open with extra cards (Keen Mind).
+        for (int i = heroPassives.ExtraStartingCardsFor(player != null ? player.hero : null); i > 0; i--)
+        {
+            player.DrawCard();
+            yield return new WaitForSeconds(0.5f);
+        }
+        for (int i = heroPassives.ExtraStartingCardsFor(opponent != null ? opponent.hero : null); i > 0; i--)
         {
             opponent.DrawCard();
             yield return new WaitForSeconds(0.5f);
@@ -622,6 +637,10 @@ public class GameManager : Singleton<GameManager>
             MinionController hero = currentAgent.hero;
             if (hero != null)
             {
+                // Counted here, once per owner turn, so EveryNOwnerTurns passives fire on turns N, 2N, ...
+                HeroRuntime heroRuntime = heroPassives.GetRuntime(hero);
+                if (heroRuntime != null) heroRuntime.ownerTurnNumber++;
+
                 using (ActionHolder.PushScope())
                 {
                     onTurnStartActions.Clear();
@@ -636,8 +655,14 @@ public class GameManager : Singleton<GameManager>
                     this.isTesting = false;
                     hero.modal.OnTurnStart.Invoke();
 
+                    // Hero passives ride the same scope and drain as the hero's own OnTurnStart.
+                    DispatchHeroPassives(hero, HeroPassiveTrigger.OwnerTurnStart);
+                    DispatchHeroPassives(hero, HeroPassiveTrigger.EveryNOwnerTurns);
+
                     yield return StartCoroutine(ExecuteActions(onTurnStartActions));
                 }
+
+                heroPassives.RefreshIndicators();
             }
         }
         finally
@@ -738,6 +763,8 @@ public class GameManager : Singleton<GameManager>
                     }
                 }
             }
+
+            yield return StartCoroutine(RunHeroTurnEndPassives(player));
         }
         finally
         {
@@ -851,6 +878,8 @@ public class GameManager : Singleton<GameManager>
                     }
                 }
             }
+
+            yield return StartCoroutine(RunHeroTurnEndPassives(opponent));
         }
         finally
         {
@@ -1803,6 +1832,60 @@ public class GameManager : Singleton<GameManager>
     }
 
     /// <summary>
+    /// Runs every passive on `hero` for a subject-less trigger (turn boundaries). Enqueues onto whatever
+    /// queue the caller's open ActionHolder scope points at, so the caller owns the scope and the drain,
+    /// same contract as DispatchHeroAttackedPassives.
+    /// </summary>
+    private void DispatchHeroPassives(MinionController hero, HeroPassiveTrigger trigger)
+    {
+        HeroRuntime runtime = heroPassives.GetRuntime(hero);
+        if (runtime == null) return;
+
+        var ctx = new HeroPassiveContext(hero, ownerTurnNumber: runtime.ownerTurnNumber);
+
+        // A local list, not _heroPassiveMatchBuffer: a passive's Run can reach code that dispatches again.
+        var matches = new List<HeroPassiveSO>();
+        heroPassives.CollectMatching(runtime, trigger, ctx, matches);
+
+        HeroPassiveIndicatorView indicators = HeroPassiveIndicatorView.For(hero);
+        foreach (var passive in matches)
+        {
+            indicators?.PlayProcFlash(passive);
+            passive.Run(ctx);
+        }
+    }
+
+    /// <summary>
+    /// The OwnerTurnEnd passives of `agent`'s hero, in their own scope and drain. Runs after the board's
+    /// OnOwnerTurnEnd pass, while the caller still holds the triggered-action lock, so gates such as
+    /// "hand is empty" or "2+ unspent mana" read the turn's final state.
+    /// </summary>
+    private IEnumerator RunHeroTurnEndPassives(Agent agent)
+    {
+        MinionController hero = agent != null ? agent.hero : null;
+        if (heroPassives.GetRuntime(hero) == null) yield break;
+
+        using (ActionHolder.PushScope())
+        {
+            onTurnEndActions.Clear();
+            ActionHolder.ResetSelections();
+            ActionHolder.thisMinion = hero;
+            ActionHolder.thisCardSO = hero.card;
+            ActionHolder.thisCard = null;
+            ActionHolder.selectedMinions.Add(hero);
+            ActionHolder.selectedAgent = agent;
+            ActionHolder.curActionsList = onTurnEndActions;
+
+            this.isTesting = false;
+            DispatchHeroPassives(hero, HeroPassiveTrigger.OwnerTurnEnd);
+
+            yield return StartCoroutine(ExecuteActions(onTurnEndActions));
+        }
+
+        heroPassives.RefreshIndicators();
+    }
+
+    /// <summary>
     /// True if `hero` is a registered passive hero carrying a passive that cancels the counter-attack an
     /// attacker would otherwise take. Non-heroes and heroes without such a passive return false, so the
     /// normal retaliation path in MinionController.Attack is untouched for everything else.
@@ -1815,6 +1898,30 @@ public class GameManager : Singleton<GameManager>
         var passives = runtime.passives;
         for (int i = 0; i < passives.Count; i++)
             if (passives[i] != null && passives[i].SuppressesCounterAttack) return true;
+
+        return false;
+    }
+
+    /// <summary>
+    /// Rolls every Dodge passive on `hero` for one incoming minion attack. True means the attack misses
+    /// completely and MinionController.Attack applies no damage. Rolled once per passive, so a hero with
+    /// two dodge passives (own + extra) gets two independent chances. Flashes the passive that fired.
+    /// Non-heroes and heroes without a dodge passive always return false.
+    /// </summary>
+    public bool HeroDodgesAttack(MinionController hero)
+    {
+        HeroRuntime runtime = heroPassives.GetRuntime(hero);
+        if (runtime == null || runtime.heroSO == null) return false;
+
+        var passives = runtime.passives;
+        for (int i = 0; i < passives.Count; i++)
+        {
+            if (passives[i] is DodgeHeroPassiveSO dodge && dodge.RollDodge())
+            {
+                HeroPassiveIndicatorView.For(hero)?.PlayProcFlash(dodge);
+                return true;
+            }
+        }
 
         return false;
     }

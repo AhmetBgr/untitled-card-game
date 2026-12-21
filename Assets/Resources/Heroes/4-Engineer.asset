@@ -13,8 +13,9 @@ MonoBehaviour:
   m_Name: 4-Engineer
   m_EditorClassIdentifier: 
   actionHolder: {fileID: 11400000, guid: 1f779a62abab5c049b5462640f34ddf7, type: 2}
-  minionArt: {fileID: 21300000, guid: d824808e2ed07e14c825194d59c8ad41, type: 3}
-  cardArt: {fileID: 21300000, guid: d824808e2ed07e14c825194d59c8ad41, type: 3}
+  minionArt: {fileID: 1087433954, guid: d824808e2ed07e14c825194d59c8ad41, type: 3}
+  cardArt: {fileID: -8337281393119725202, guid: d824808e2ed07e14c825194d59c8ad41,
+    type: 3}
   cardName: Blacksmith
   desc: ' Friendly minions have +1 Clash Damage'
   attack: 2

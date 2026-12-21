@@ -46,7 +46,7 @@ public class BattleRewardsPanel : MonoBehaviour
         /// <summary>Up only while the row can be clicked; the template's "Highlight" child, if it has one.</summary>
         public GameObject highlight;
 
-        /// <summary>Index into <see cref="GauntletRun.Milestones"/>, or <see cref="CardRow"/> / <see cref="CoinRow"/>.</summary>
+        /// <summary>Index into <see cref="GauntletRun.Milestones"/>, <see cref="CardRow"/> / <see cref="CoinRow"/>, or a shop row (<see cref="ShopRowId"/>).</summary>
         public int milestone = CardRow;
 
         /// <summary>Taken: the row is inert and reads as what it gave.</summary>
@@ -56,6 +56,24 @@ public class BattleRewardsPanel : MonoBehaviour
     /// <summary>Row ids for the rows that are not milestones, as saved in <see cref="TakenRowSave.milestone"/>.</summary>
     private const int CardRow = -1;
     private const int CoinRow = -2;
+
+    /// <summary>
+    /// A bonus bought in the shop that owes a pick gets a row too: id <see cref="ShopRowBase"/> minus its
+    /// index into <see cref="GauntletRun.ShopBonuses"/>, so -10 is the first bonus bought, -11 the next.
+    /// </summary>
+    private const int ShopRowBase = -10;
+    private static int ShopRowId(int shopIndex) => ShopRowBase - shopIndex;
+    private static bool IsShopRow(int id) => id <= ShopRowBase && !IsLevelRow(id);
+    private static int ShopIndexOf(int id) => ShopRowBase - id;
+
+    /// <summary>
+    /// A level-up gets a row too: id <see cref="LevelRowBase"/> minus its index into
+    /// <see cref="GauntletRun.Levels"/>. Far below the shop's, which count down from -10.
+    /// </summary>
+    private const int LevelRowBase = -1000;
+    private static int LevelRowId(int levelIndex) => LevelRowBase - levelIndex;
+    private static bool IsLevelRow(int id) => id <= LevelRowBase;
+    private static int LevelIndexOf(int id) => LevelRowBase - id;
 
     [Header("Panel")]
     [SerializeField] private TextMeshProUGUI titleText;
@@ -131,6 +149,19 @@ public class BattleRewardsPanel : MonoBehaviour
     [Tooltip("Shown on the perk milestone's row once a perk is taken; {0} is the perk's name.")]
     [SerializeField] private string perkTakenLabel = "{0} learned";
 
+    [Header("Level-ups")]
+    [Tooltip("Icon on a level-up's row. Empty falls back to the milestone icon.")]
+    [SerializeField] private Sprite levelUpIcon;
+    [SerializeField] private Color levelUpIconTint = new Color(1f, 0.83f, 0.24f, 1f);
+    [Tooltip("A level-up's row while its reward is owed. {0} is the level reached.")]
+    [SerializeField] private string levelUpRowLabel = "Level Up! (Level {0})";
+    [Tooltip("Prompt over a level-up's bonus options. {0} is the level reached.")]
+    [SerializeField] private string levelBonusPickPrompt = "Level {0}! Choose a Bonus";
+    [Tooltip("Prompt over a level-up's perk options. {0} is the level reached.")]
+    [SerializeField] private string levelPerkPickPrompt = "Level {0}! Choose a Perk";
+    [Tooltip("A level-up's row once its perk is the upgrade of one the hero had; {0} is the upgraded perk's name.")]
+    [SerializeField] private string perkUpgradedLabel = "{0} upgraded";
+
     [Header("Timing")]
     [SerializeField] private float scaleInDuration = 0.4f;
     [Tooltip("How long each row takes to pop in, and the stagger between them.")]
@@ -184,6 +215,12 @@ public class BattleRewardsPanel : MonoBehaviour
     /// <summary>When the next row may pop in: after the scale-in, and a stagger after the row before.</summary>
     private float _nextRowRevealTime;
 
+    /// <summary>The pick running was opened by a purchase on the Shop tab, so taking it goes back there.</summary>
+    private bool _returnToShop;
+
+    /// <summary>Listening for shop purchases: from <see cref="Show"/> until the panel goes away.</summary>
+    private bool _watchingShop;
+
     private static BattleRewardsPanel _instance;
 
     /// <summary>
@@ -209,7 +246,8 @@ public class BattleRewardsPanel : MonoBehaviour
     /// </summary>
     public static bool HasRewards =>
         GauntletRun.IsActive && GauntletRun.Outcome == GauntletRun.RunOutcome.InProgress
-        && (GauntletRun.PendingBattleReward || GauntletRun.CoinsOwed > 0 || GauntletRun.HasUnclaimedMilestone);
+        && (GauntletRun.PendingBattleReward || GauntletRun.CoinsOwed > 0 || GauntletRun.HasUnclaimedMilestone
+            || GauntletRun.HasUnclaimedLevelUp || GauntletRun.ActiveLevel >= 0);
 
     void Start()
     {
@@ -251,6 +289,12 @@ public class BattleRewardsPanel : MonoBehaviour
 
         if (_xpSource != null) _xpSource.XpShown += OnXpShown;
 
+        if (!_watchingShop)
+        {
+            GauntletRun.ShopChanged += OnShopChanged;
+            _watchingShop = true;
+        }
+
         // A pick the player walked out of reopens where it was, with the same options, once the panel is up.
         if (_restoring != null) DOVirtual.DelayedCall(delay + scaleInDuration, ResumeOpenPick, false).SetTarget(this);
 
@@ -266,6 +310,7 @@ public class BattleRewardsPanel : MonoBehaviour
         if (xp <= _shownXp) return;
         _shownXp = xp;
         ListReachedMilestones();
+        ListReachedLevels();
         RefreshRows();
     }
 
@@ -311,6 +356,8 @@ public class BattleRewardsPanel : MonoBehaviour
         }
 
         ListReachedMilestones();
+        ListReachedLevels();
+        ListShopPicks();
 
         // The coins close the list. Milestone rows that land later, as the XP track fills, are slotted in
         // above them (KeepCoinRowLast).
@@ -347,8 +394,14 @@ public class BattleRewardsPanel : MonoBehaviour
 
         foreach (var milestone in GauntletRun.Milestones)
             if (ReachedByThisWin(milestone, results)) return true;
+        foreach (var level in GauntletRun.Levels)
+            if (LevelReachedByThisWin(level, results)) return true;
         return false;
     }
+
+    /// <summary>A level-up the restored battle's XP reached, claimed since or not.</summary>
+    private static bool LevelReachedByThisWin(GauntletRun.LevelState level, ResultsSave results) =>
+        level.Xp > results.baseXp && level.Reached;
 
     /// <summary>A milestone the restored battle's XP reached, claimed since or not.</summary>
     private static bool ReachedByThisWin(GauntletRun.MilestoneState milestone, ResultsSave results) =>
@@ -364,6 +417,9 @@ public class BattleRewardsPanel : MonoBehaviour
     /// <summary>The claimed milestone whose pick is still owed: its row is not taken yet, and its pick reopens.</summary>
     private static bool PickStillOwed(int milestone) =>
         GauntletRun.ActiveMilestone == milestone && (GauntletRun.PendingPicks > 0 || GauntletRun.PendingPerkPick);
+
+    /// <summary>The claimed level-up whose pick (or the pick its bonus handed over) is still open.</summary>
+    private static bool LevelPickStillOwed(int level) => GauntletRun.ActiveLevel == level && GauntletRun.PickOpen;
 
     /// <summary>
     /// Restored with a pick under way -- the player left with the card or perk options on screen: put the
@@ -388,9 +444,22 @@ public class BattleRewardsPanel : MonoBehaviour
 
     private void ReopenPick()
     {
+        // The row the running pick belongs to: a bought bonus's, or a milestone's.
+        int active = GauntletRun.ActiveShopPick >= 0 ? ShopRowId(GauntletRun.ActiveShopPick)
+            : GauntletRun.ActiveLevel >= 0 ? LevelRowId(GauntletRun.ActiveLevel)
+            : GauntletRun.ActiveMilestone;
+
+        // A level-up's pick, or the pick a bonus it gave handed over, reopens the way it was opened.
+        if (GauntletRun.ActiveLevel >= 0 && !GauntletRun.PickingBattleCards)
+        {
+            var levelRow = _rows.Find(r => r.milestone == active);
+            if (levelRow != null && GauntletRun.PickOpen) ContinueLevelReward(levelRow, fromPick: false);
+            return;
+        }
+
         if (GauntletRun.PendingPerkPick)
         {
-            var perkRow = _rows.Find(r => r.milestone == GauntletRun.ActiveMilestone);
+            var perkRow = _rows.Find(r => r.milestone == active);
             if (perkRow != null) ShowPerkOptions(perkRow);
             return;
         }
@@ -399,7 +468,7 @@ public class BattleRewardsPanel : MonoBehaviour
 
         var row = GauntletRun.PickingBattleCards
             ? _rows.Find(r => r.milestone == CardRow)
-            : _rows.Find(r => r.milestone == GauntletRun.ActiveMilestone);
+            : _rows.Find(r => r.milestone == active);
         if (row == null) return;
 
         _pickingRow = row;
@@ -457,6 +526,107 @@ public class BattleRewardsPanel : MonoBehaviour
     private static bool IsOwed(GauntletRun.MilestoneState milestone) =>
         milestone.Reached && !milestone.Claimed && milestone.Bonus != null;
 
+    // ---------------------------------------------------------------- Shop picks
+
+    /// <summary>
+    /// Adds a row for every bought bonus that owes a pick and is not listed yet: owed, running, or -- put
+    /// back up from a save -- already taken on this screen. Returns the rows added.
+    /// </summary>
+    private List<Row> ListShopPicks()
+    {
+        var added = new List<Row>();
+        if (rowsContainer == null || rowTemplate == null) return added;
+
+        var indices = new List<int>(GauntletRun.ShopPicksOwed);
+        if (GauntletRun.ActiveShopPick >= 0) indices.Add(GauntletRun.ActiveShopPick);
+        if (_restoring != null)
+            foreach (var taken in _restoring.takenRows)
+                if (IsShopRow(taken.milestone)) indices.Add(ShopIndexOf(taken.milestone));
+        indices.Sort();
+
+        foreach (int index in indices)
+        {
+            var bonus = GauntletRun.ShopBonusAt(index);
+            if (bonus == null || IsListed(ShopRowId(index))) continue;
+
+            var row = SpawnRow(bonus.icon != null ? bonus.icon : milestoneIcon,
+                GauntletRun.BonusName(bonus), bonus.IconTint(milestoneIconTint));
+            row.milestone = ShopRowId(index);
+            row.button.onClick.AddListener(() => OnShopRowClicked(row, index));
+            _rows.Add(row);
+            RevealNextRow(row);
+            added.Add(row);
+
+            bool owed = index == GauntletRun.ActiveShopPick || IsShopPickOwed(index);
+            if (!owed) MarkTaken(row, TakenLabel(row.milestone, GauntletRun.BonusName(bonus)), record: false);
+        }
+
+        KeepCoinRowLast();
+        return added;
+    }
+
+    private static bool IsShopPickOwed(int index)
+    {
+        foreach (int owed in GauntletRun.ShopPicksOwed)
+            if (owed == index) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// Something was bought. A bonus that owes a pick lands in the list, and its pick opens at once -- from
+    /// the Shop tab, which the pick goes back to once taken -- unless another pick is already open; then the
+    /// row waits its turn like any other.
+    /// </summary>
+    private void OnShopChanged()
+    {
+        if (_leaving || this == null) return;
+
+        var added = ListShopPicks();
+        if (added.Count == 0)
+        {
+            RefreshRows();
+            return;
+        }
+
+        var first = added[0];
+        if (_pickingRow == null && !_pickingPerk && GauntletRun.CanBeginShopPick(ShopIndexOf(first.milestone)))
+        {
+            var tabs = PickTabs;
+            _returnToShop = tabs != null && tabs.Current == GameOverTabs.TabKind.Shop;
+            OnShopRowClicked(first, ShopIndexOf(first.milestone));
+        }
+        else RefreshRows();
+    }
+
+    private void OnShopRowClicked(Row row, int index)
+    {
+        if (BackToOpenPick(row)) return;
+        if (_leaving || !GauntletRun.BeginShopPick(index)) return;
+
+        var bonus = GauntletRun.ShopBonusAt(index);
+        if (GauntletRun.PendingPicks > 0)
+        {
+            _pickingRow = row;
+            _pickingTakenLabel = GauntletRun.PickingDuplicate
+                ? null
+                : string.Format(milestoneTakenLabel, UpgradedCardsTakenLabel(row.milestone));
+            OpenNextCardPick();
+            return;
+        }
+
+        if (GauntletRun.PendingPerkPick)
+        {
+            ShowPerkOptions(row);
+            return;
+        }
+
+        // Nothing left to offer: settled on the spot, with the bonus's own word for it.
+        _returnToShop = false;
+        string did = GauntletRun.LastRewardMessage;
+        MarkTaken(row, string.Format(milestoneTakenLabel, string.IsNullOrEmpty(did) ? GauntletRun.BonusName(bonus) : did));
+        RefreshRows();
+    }
+
     private bool IsListed(int milestone) => _rows.Exists(r => r.milestone == milestone);
 
     /// <summary>Pops the row in at its turn: not before the panel has scaled in, one stagger after the last.</summary>
@@ -483,9 +653,10 @@ public class BattleRewardsPanel : MonoBehaviour
             }
 
             if (row.milestone == CoinRow) SetClickable(row, GauntletRun.CoinsOwed > 0);
+            else if (IsLevelRow(row.milestone)) SetClickable(row, GauntletRun.CanClaimLevel(LevelIndexOf(row.milestone)));
+            else if (IsShopRow(row.milestone)) SetClickable(row, GauntletRun.CanBeginShopPick(ShopIndexOf(row.milestone)));
             else SetClickable(row, row.milestone == CardRow
-                ? GauntletRun.PendingBattleReward && GauntletRun.PendingPicks == 0
-                  && !GauntletRun.PendingPerkPick
+                ? GauntletRun.PendingBattleReward && !GauntletRun.PickOpen
                 : GauntletRun.CanClaim(row.milestone));
         }
         RefreshProceed();
@@ -667,15 +838,16 @@ public class BattleRewardsPanel : MonoBehaviour
             // The loadout is the pick tab's panel: it goes with the tab rather than vanishing. The
             // pick tab is a fadeSwitch tab, so this fades -- and the selection panel, still on because
             // its own close left it so, fades out with the rest of the tab before the park switches the
-            // whole thing off.
+            // whole thing off. A pick a purchase opened goes back to the shop it was bought in.
             SetPanelsKeptOnClose(false);
-            tabs.Select(GameOverTabs.TabKind.Result, animate: true);
+            tabs.Select(_returnToShop ? GameOverTabs.TabKind.Shop : GameOverTabs.TabKind.Result, animate: true);
         }
         else
         {
             if (loadout != null) loadout.Hide();
             SetCompanionVisible(true);
         }
+        _returnToShop = false;
 
         gameObject.SetActive(true);
         transform.DOKill();
@@ -763,18 +935,29 @@ public class BattleRewardsPanel : MonoBehaviour
         return Or(GauntletRun.Catalog.BattleCardsAcquired(picks), string.Format(cardRowTakenLabel, picks));
     }
 
-    /// <summary>What an Upgraded Cards milestone's row reads once its picks are taken.</summary>
-    private string UpgradedCardsTakenLabel(int milestone)
+    /// <summary>What an Upgraded Cards row (a milestone's, or a bought bonus's) reads once its picks are taken.</summary>
+    private string UpgradedCardsTakenLabel(int row)
     {
         int picks = GauntletRun.PicksThisStep;
-        var bonus = MilestoneBonus(milestone);
+        var bonus = RowBonus(row);
         return Or(bonus != null ? bonus.Acquired() : null,
             string.Format(picks == 1 ? upgradedCardTakenLabel : upgradedCardsTakenLabel, picks));
     }
 
-    /// <summary>The bonus on milestone <paramref name="index"/>, or null: none there, or no such milestone.</summary>
-    private static BonusSO MilestoneBonus(int index) =>
-        index >= 0 && index < GauntletRun.Milestones.Count ? GauntletRun.Milestones[index].Bonus : null;
+    /// <summary>
+    /// The bonus behind row id <paramref name="row"/>: the milestone's, or the bought one's for a shop row.
+    /// Null for the card and coin rows, or a row whose bonus is gone.
+    /// </summary>
+    private static BonusSO RowBonus(int row)
+    {
+        if (IsLevelRow(row))
+        {
+            int level = LevelIndexOf(row);
+            return level < GauntletRun.Levels.Count ? GauntletRun.Levels[level].TakenBonus : null;
+        }
+        if (IsShopRow(row)) return GauntletRun.ShopBonusAt(ShopIndexOf(row));
+        return row >= 0 && row < GauntletRun.Milestones.Count ? GauntletRun.Milestones[row].Bonus : null;
+    }
 
     /// <summary>The authored wording (a bonus's, the catalog's) when there is any, this panel's own inspector wording otherwise.</summary>
     private static string Or(string authoredLine, string fallback) =>
@@ -821,7 +1004,7 @@ public class BattleRewardsPanel : MonoBehaviour
     /// screen, the end-of-match panel beside it fades, and the options come up in the perk panel with the
     /// run's loadout next to them.
     /// </summary>
-    private void ShowPerkOptions(Row row)
+    private void ShowPerkOptions(Row row, string prompt = null)
     {
         _perkRow = row;
         _pickingPerk = true;
@@ -831,7 +1014,7 @@ public class BattleRewardsPanel : MonoBehaviour
         ShowPickScreen();
 
         bool opened = perkPanel != null
-            && perkPanel.Open(GauntletRun.CurrentPerkOptions, perkPickPrompt, TakePerk);
+            && perkPanel.Open(GauntletRun.CurrentPerkOptions, prompt ?? perkPickPrompt, TakePerk);
 
         // No panel, or nothing to pick from: the perk stays owed and the Draft scene asks for it, so
         // Proceed must not stay locked here -- the same hand-over an unopenable card pick gets.
@@ -844,6 +1027,9 @@ public class BattleRewardsPanel : MonoBehaviour
                 // Shown first, so the passive row is filled in and its first free slot can be found:
                 // the locked slot that unlocks to reveal the perk once it is taken.
                 perkPanel.SetUnlockTarget(loadout.PassiveSlot);
+                // An upgrade unlocks in the slot of the perk it replaces.
+                var shownLoadout = loadout;
+                perkPanel.UnlockTargetFor = shownLoadout.PassiveSlotFor;
             }
             return;
         }
@@ -860,17 +1046,174 @@ public class BattleRewardsPanel : MonoBehaviour
     {
         if (_leaving || perk == null) return;
 
+        bool upgrade = GauntletRun.IsPerkUpgrade(perk);
         GauntletRun.AddPerk(perk);
         if (perkPanel != null) perkPanel.Close();
         _pickingPerk = false;
 
-        var bonus = _perkRow != null ? MilestoneBonus(_perkRow.milestone) : null;
-        MarkTaken(_perkRow, Or(bonus != null ? bonus.Acquired(perk.passiveName) : null,
-            string.Format(perkTakenLabel, perk.passiveName)));
+        var bonus = _perkRow != null ? RowBonus(_perkRow.milestone) : null;
+        MarkTaken(_perkRow, upgrade
+            ? string.Format(perkUpgradedLabel, perk.passiveName)
+            : Or(bonus != null ? bonus.Acquired(perk.passiveName) : null, string.Format(perkTakenLabel, perk.passiveName)));
         _perkRow = null;
         ReturnToPanel();
     }
 
+
+    // ---------------------------------------------------------------- Level-ups
+
+    /// <summary>
+    /// Adds a "Level Up!" row for every level-up the bar has filled up to and that is not listed yet:
+    /// owed, its pick still open, or -- put back up from a save -- taken on this screen. The bar only
+    /// climbs, so rows arrive in level order.
+    /// </summary>
+    private void ListReachedLevels()
+    {
+        if (rowsContainer == null || rowTemplate == null) return;
+
+        var levels = GauntletRun.Levels;
+        for (int i = 0; i < levels.Count; i++)
+        {
+            var level = levels[i];
+            int id = LevelRowId(i);
+            if (level.Xp > _shownXp || IsListed(id)) continue;
+
+            bool taken = false;
+            if (!IsLevelOwed(i))
+            {
+                if (_restoring == null || !LevelReachedByThisWin(level, _restoring)) continue;
+                taken = true;
+            }
+
+            var row = SpawnRow(levelUpIcon != null ? levelUpIcon : milestoneIcon,
+                string.Format(levelUpRowLabel, level.Number), levelUpIconTint);
+            row.milestone = id;
+            int index = i;
+            row.button.onClick.AddListener(() => OnLevelRowClicked(row, index));
+            _rows.Add(row);
+            RevealNextRow(row);
+
+            if (taken) MarkTaken(row, TakenLabel(id, string.Format(levelUpRowLabel, level.Number)), record: false);
+        }
+
+        KeepCoinRowLast();
+    }
+
+    /// <summary>
+    /// Debug tools changed the run's XP or level: any level-up it reached is listed now, without waiting
+    /// for the bar to fill to it.
+    /// </summary>
+    public void DebugRefreshLevels()
+    {
+        _shownXp = Mathf.Max(_shownXp, GauntletRun.Xp);
+        ListReachedLevels();
+        RefreshRows();
+    }
+
+    /// <summary>The level-up is reached and not claimed, or claimed with its pick still open.</summary>
+    private static bool IsLevelOwed(int index)
+    {
+        var levels = GauntletRun.Levels;
+        if (index < 0 || index >= levels.Count) return false;
+        var level = levels[index];
+        return level.Reached && (!level.Claimed || LevelPickStillOwed(index));
+    }
+
+    private void OnLevelRowClicked(Row row, int index)
+    {
+        if (BackToOpenPick(row)) return;
+        if (_leaving || !GauntletRun.ClaimLevel(index)) return;
+
+        ContinueLevelReward(row, fromPick: false);
+    }
+
+    /// <summary>
+    /// Whatever the level-up's row owes next: its bonus options, its perk options, the pick a taken bonus
+    /// handed over -- or nothing, and the row reads as what it gave.
+    /// </summary>
+    /// <param name="fromPick">Called on the way back from a pick screen, which then has to give way to the list.</param>
+    private void ContinueLevelReward(Row row, bool fromPick)
+    {
+        int index = LevelIndexOf(row.milestone);
+        int number = index < GauntletRun.Levels.Count ? GauntletRun.Levels[index].Number : 0;
+
+        if (GauntletRun.PendingLevelBonusPick)
+        {
+            ShowLevelBonusOptions(row);
+            return;
+        }
+
+        if (GauntletRun.PendingPicks > 0)
+        {
+            _pickingRow = row;
+            _pickingTakenLabel = GauntletRun.PickingDuplicate
+                ? null
+                : string.Format(milestoneTakenLabel, UpgradedCardsTakenLabel(row.milestone));
+            OpenNextCardPick();
+            return;
+        }
+
+        if (GauntletRun.PendingPerkPick)
+        {
+            // A level-up's own perk choice has its own prompt; a New Perk bonus taken on one reads as any.
+            bool levelPerk = index < GauntletRun.Levels.Count && GauntletRun.Levels[index].Reward == LevelRewardKind.PerkChoice;
+            ShowPerkOptions(row, levelPerk ? string.Format(levelPerkPickPrompt, number) : null);
+            return;
+        }
+
+        string did = GauntletRun.LastRewardMessage;
+        var bonus = RowBonus(row.milestone);
+        if (string.IsNullOrEmpty(did)) did = bonus != null ? GauntletRun.BonusName(bonus) : string.Format(levelUpRowLabel, number);
+        MarkTaken(row, string.Format(milestoneTakenLabel, did));
+        _perkRow = null;
+        if (fromPick) ReturnToPanel();
+        else RefreshRows();
+    }
+
+    /// <summary>A level-up's bonus options, in the perk panel beside the loadout -- the way a perk pick opens.</summary>
+    private void ShowLevelBonusOptions(Row row)
+    {
+        _perkRow = row;
+        _pickingPerk = true;
+
+        if (perkPanel == null) perkPanel = PerkSelectionPanel.Resolve();
+
+        ShowPickScreen();
+
+        int index = LevelIndexOf(row.milestone);
+        int number = index < GauntletRun.Levels.Count ? GauntletRun.Levels[index].Number : 0;
+        bool opened = perkPanel != null
+            && perkPanel.OpenBonuses(GauntletRun.CurrentBonusOptions, string.Format(levelBonusPickPrompt, number), TakeLevelBonus);
+
+        if (opened)
+        {
+            if (loadout != null) loadout.Show(activate: !_pickInBackground || PickTabs == null);
+            return;
+        }
+
+        Debug.LogWarning("BattleRewardsPanel: no bonus choice could be opened; the pick is left to the draft.");
+        _pickingPerk = false;
+        _perkRow = null;
+        _pickBlocked = true;
+        ReturnToPanel();
+    }
+
+    /// <summary>Back from the bonus options: the bonus is held, and whatever it owes is next.</summary>
+    private void TakeLevelBonus(BonusSO bonus)
+    {
+        if (_leaving || bonus == null || _perkRow == null) return;
+
+        var row = _perkRow;
+        GauntletRun.TakeLevelBonus(bonus);
+        if (perkPanel != null) perkPanel.Close();
+        _pickingPerk = false;
+        _perkRow = null;
+
+        // The loadout redraws, so a health or attack bonus shows on the hero straight away.
+        if (loadout != null && loadout.gameObject.activeSelf) loadout.Show(shiftPanels: false);
+
+        ContinueLevelReward(row, fromPick: true);
+    }
 
     // ---------------------------------------------------------------- Leaving
 
@@ -904,6 +1247,13 @@ public class BattleRewardsPanel : MonoBehaviour
             for (int i = 0; i < milestones.Count; i++)
                 if (IsOwed(milestones[i]) && !IsListed(i)) return false;
 
+            var levels = GauntletRun.Levels;
+            for (int i = 0; i < levels.Count; i++)
+                if (IsLevelOwed(i) && !IsListed(LevelRowId(i))) return false;
+
+            foreach (int index in GauntletRun.ShopPicksOwed)
+                if (!IsListed(ShopRowId(index))) return false;
+
             if (_pickBlocked) return true;
 
             foreach (var row in _rows)
@@ -915,9 +1265,11 @@ public class BattleRewardsPanel : MonoBehaviour
     /// <summary>
     /// True while nothing the battle paid out is still owed: what unlocks Proceed, and with it anything
     /// else that leaves for the next battle. It stays true once Proceed has handed over, so the way on is
-    /// not locked behind the very click that brought it up.
+    /// not locked behind the very click that brought it up -- unless something bought in the shop since
+    /// owes a pick: its row is a reward like the rest, and has to be taken before the fight.
     /// </summary>
-    public bool Settled => _handedOver || CanProceed;
+    public bool Settled => (_handedOver && !_pickingPerk && _pickingRow == null && !_rows.Exists(r => !r.taken))
+                           || CanProceed;
 
     /// <summary>
     /// True while a reward pick's options are the screen the player is on: a card or a perk pick is open
@@ -966,6 +1318,8 @@ public class BattleRewardsPanel : MonoBehaviour
     void OnDestroy()
     {
         UnsubscribeXp();
+        if (_watchingShop) GauntletRun.ShopChanged -= OnShopChanged;
+        _watchingShop = false;
         DOTween.Kill(this);
         transform.DOKill();
         foreach (var row in _rows)

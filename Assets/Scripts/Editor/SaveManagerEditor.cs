@@ -98,7 +98,7 @@ public class SaveManagerEditor : Editor
         ReplayTutorial(saveManager);
     }
 
-    private static void ReplayTutorial(SaveManager saveManager)
+    internal static void ReplayTutorial(SaveManager saveManager)
     {
         // In Play Mode the live instance owns the value and writes it back on quit, so go through it and
         // let SetTutorial persist. Resolved again rather than reusing the argument, so clicking the button
@@ -153,7 +153,7 @@ public class SaveManagerEditor : Editor
     /// the running game is actually reading and writing; otherwise the prefab, so a renamed
     /// <see cref="SaveManager.saveFileName"/> is still honoured rather than the path being guessed at here.
     /// </summary>
-    private static SaveManager Resolve()
+    internal static SaveManager Resolve()
     {
         SaveManager live = Object.FindObjectOfType<SaveManager>();
         if (live != null) return live;
@@ -170,7 +170,7 @@ public class SaveManagerEditor : Editor
         return null;
     }
 
-    private static void Clear(SaveManager saveManager, bool markTutorialCompleted)
+    internal static void Clear(SaveManager saveManager, bool markTutorialCompleted)
     {
         string path = saveManager.SaveFilePath;
         bool hasFile = File.Exists(path);
