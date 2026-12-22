@@ -16,7 +16,7 @@ MonoBehaviour:
   description: Your 1/1 minions are summoned as 2/2.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: 0aefb4d69fbcb4d4082bb9cdfdac6264, type: 2}
-  icon: {fileID: 21300000, guid: 267d618ebe70ebd4e95d6143a9ac330b, type: 3}
+  icon: {fileID: 21300000, guid: cbf2bbe94d04645439f269eaf19ca4d2, type: 3}
   showIndicator: 1
   indicatorType: 1
   counterSource: 0

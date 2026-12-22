@@ -98,7 +98,7 @@ public class PopupManager : Singleton<PopupManager>
             return;
         }
 
-        SceneTransitionManager.Instance.TransitionToScene("Game");
+        GauntletRun.LoadScene("Game");
     }
 
     // Proceed leaves the match for the main menu, from which the next match can either be started
@@ -111,7 +111,7 @@ public class PopupManager : Singleton<PopupManager>
         if (RunOver)
         {
             GauntletRun.End();
-            SceneTransitionManager.Instance.TransitionToScene(menuSceneName);
+            GauntletRun.LoadScene(menuSceneName);
             return;
         }
 
@@ -121,7 +121,7 @@ public class PopupManager : Singleton<PopupManager>
             return;
         }
 
-        SceneTransitionManager.Instance.TransitionToScene(menuSceneName);
+        GauntletRun.LoadScene(menuSceneName);
     }
 
     /// <summary>A Forged in Battle run that has been won or lost: its last end-of-match screen is its result.</summary>
@@ -141,7 +141,7 @@ public class PopupManager : Singleton<PopupManager>
         if (RunOver)
         {
             GauntletRun.End();
-            SceneTransitionManager.Instance.TransitionToScene(menuSceneName);
+            GauntletRun.LoadScene(menuSceneName);
             return;
         }
 

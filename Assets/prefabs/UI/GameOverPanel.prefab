@@ -4620,7 +4620,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 1
+  m_IsActive: 0
 --- !u!224 &2815816649044624124
 RectTransform:
   m_ObjectHideFlags: 0
@@ -12154,9 +12154,9 @@ RectTransform:
   - {fileID: 8529519730423593088}
   m_Father: {fileID: 7549040740008122924}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
-  m_AnchorMin: {x: 1, y: 0}
-  m_AnchorMax: {x: 1, y: 0}
-  m_AnchoredPosition: {x: -240.11, y: 256.36}
+  m_AnchorMin: {x: 0.5, y: 0}
+  m_AnchorMax: {x: 0.5, y: 0}
+  m_AnchoredPosition: {x: 0, y: 176.5}
   m_SizeDelta: {x: 675, y: 120}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!222 &3948641035875276912
@@ -14282,7 +14282,7 @@ GameObject:
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
-  m_IsActive: 0
+  m_IsActive: 1
 --- !u!224 &3796552590179025039
 RectTransform:
   m_ObjectHideFlags: 0
@@ -49988,6 +49988,47 @@ PrefabInstance:
     serializedVersion: 3
     m_TransformParent: {fileID: 3796552590179025039}
     m_Modifications:
+    - target: {fileID: 2707986168148207064, guid: 6d253460a6467eb4cbeec762f86b1712,
+        type: 3}
+      propertyPath: m_text
+      value: 'Friendly minions lost: <size=24><color=#BCA63B>2</color></size><pos=81.7%><size=26.4><b><color=#A80000>-40</color></b></size>
+
+        Longest-surviving
+        minion: <size=24><color=#BCA63B>5 turns</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+50</color></b></size>
+
+        Board
+        control (max minions): <size=24><color=#BCA63B>4</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+60</color></b></size>
+
+        Turns:
+        <size=24><color=#BCA63B>7</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+65</color></b></size>
+
+        Upgraded
+        cards played: <size=24><color=#BCA63B>3</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+75</color></b></size>
+
+        Overkill
+        efficiency: <size=24><color=#BCA63B>80%</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+80</color></b></size>
+
+        Cards
+        played: <size=24><color=#BCA63B>11</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+110</color></b></size>
+
+        Multi-kill:
+        <size=24><color=#BCA63B>3 in a turn</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+150</color></b></size>
+
+        Mana
+        efficiency: <size=24><color=#BCA63B>83%</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+167</color></b></size>
+
+        Hero
+        HP remaining: <size=24><color=#BCA63B>18</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+270</color></b></size>
+
+        Enemy
+        minions killed: <size=24><color=#BCA63B>6</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+300</color></b></size>
+
+        Comeback:
+        <size=24><color=#BCA63B>Clutch!</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+500</color></b></size>
+
+        Result:
+        <size=24><color=#BCA63B>Victory</color></size><pos=81.7%><size=26.4><b><color=#00C01E>+1000</color></b></size>'
+      objectReference: {fileID: 0}
     - target: {fileID: 3335312996197220707, guid: 6d253460a6467eb4cbeec762f86b1712,
         type: 3}
       propertyPath: m_Name

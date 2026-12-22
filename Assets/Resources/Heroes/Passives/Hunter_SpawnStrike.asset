@@ -17,7 +17,7 @@ MonoBehaviour:
     spawn tile.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: 4dc158fcd77741418e1bd50a6497c1a0, type: 2}
-  icon: {fileID: 21300000, guid: 4aee442e3217705469247900163c65d7, type: 3}
+  icon: {fileID: 21300000, guid: e23fed46769aede479cab039736f5729, type: 3}
   showIndicator: 1
   indicatorType: 1
   counterSource: 0
@@ -33,6 +33,9 @@ MonoBehaviour:
     minMaxHealth: 0
   suppressesCounterAttack: 0
   heroAttackModifier: 0
+  extraStartingCards: 0
+  requireEmptyHand: 0
+  minUnspentMana: 0
   actions:
     m_PersistentCalls:
       m_Calls:
