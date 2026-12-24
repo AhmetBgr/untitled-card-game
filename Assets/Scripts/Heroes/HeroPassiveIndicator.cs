@@ -13,7 +13,8 @@ using DG.Tweening;
 /// </summary>
 public class HeroPassiveIndicator : MonoBehaviour
 {
-    [SerializeField] private Image iconImage;
+    [Tooltip("Frame, icon and aura/forged outline, shared with the UI's passive chip.")]
+    [SerializeField] private PassiveChipVisual visual;
 
     [Header("Tooltip")]
     [Tooltip("Panel shown while the icon is hovered. Starts inactive; toggled by pointer enter/exit.")]
@@ -21,13 +22,6 @@ public class HeroPassiveIndicator : MonoBehaviour
 
     [Tooltip("Renders the passive description, highlighted the same way card descriptions are.")]
     [SerializeField] private TMP_Text tooltipText;
-
-    [Tooltip("Ring drawn around the icon for PassiveIndicatorType.Aura.")]
-    [SerializeField] private GameObject auraOutline;
-
-    [Tooltip("Inline colour for a FORGED passive. The aura outline doubles as the forged inline: it is shown for " +
-             "every forged passive, whatever its type, and recoloured to this (same yellow as a forged minion's inline).")]
-    [SerializeField] private Color forgedInlineTint = new Color(1f, 0.82f, 0.2f, 1f);
 
     [Tooltip("Countdown ring shown for PassiveIndicatorType.Counter.")]
     [SerializeField] private GameObject counterRoot;
@@ -58,6 +52,9 @@ public class HeroPassiveIndicator : MonoBehaviour
     [SerializeField] private float procPunchDuration = 0.12f;
     [SerializeField] private float procSettleDuration = 0.18f;
 
+    /// <summary>The frame's rect, for lining a UI chip up with this indicator.</summary>
+    public RectTransform Frame => visual != null ? visual.Frame : (RectTransform)transform;
+
     /// <summary>The passive this slot renders. Set by Bind; used to route proc flashes.</summary>
     public HeroPassiveSO Passive { get; private set; }
 
@@ -67,12 +64,6 @@ public class HeroPassiveIndicator : MonoBehaviour
     private static CardTextHighlightConfig HighlightConfig =>
         highlightConfig != null ? highlightConfig : (highlightConfig = Resources.Load<CardTextHighlightConfig>("CardTextHighlightConfig"));
 
-    // The aura outline's authored colour, read once so a slot rebound from a forged passive to a plain
-    // one can be tinted back without the colour being duplicated in the inspector.
-    private Image _auraOutlineImage;
-    private Color _auraOutlineBaseColor = Color.white;
-    private bool _auraOutlineColorCaptured;
-
     private Tween _procTween;
     private Tween _counterTween;
 
@@ -80,12 +71,23 @@ public class HeroPassiveIndicator : MonoBehaviour
     // the body only changes when the bound passive does — not on every counter tick.
     private string _tooltipBody;
     private string _tooltipFormatted;
+    private string _tooltipTitle;
+
+    // Above the match's UICanvas (Layer 3, 1000), below the cursor's canvas (2000).
+    private const string TooltipSortingLayer = "Layer 3";
+    private const int TooltipSortingOrder = 1500;
+    private Canvas _tooltipCanvas;
 
     // The tooltip's authored offset, cached before anything moves it so every flip is derived from the
     // prefab value rather than from whatever the last flip left behind. See ApplyTooltipPlacement.
     private RectTransform _tooltipRect;
     private Vector2 _tooltipAnchoredPos;
     private Vector3 _tooltipLocalPos;
+
+    // The panel's and its text's authored sizes, and how much taller the current text makes them.
+    private Vector2 _tooltipSize;
+    private Vector2 _tooltipTextSize;
+    private float _tooltipGrowth;
 
     // What the ring is showing right now, which during an animation is NOT display.counterValue.
     // Kept so the next animation starts from where the last one actually ended rather than snapping.
@@ -187,17 +189,46 @@ public class HeroPassiveIndicator : MonoBehaviour
     {
         if (tooltipRoot == null || string.IsNullOrEmpty(_tooltipBody)) return;
 
-        ApplyTooltipPlacement();
-
         if (tooltipText != null)
         {
             if (_tooltipFormatted == null)
-                _tooltipFormatted = CardTextFormatter.Format(_tooltipBody, HighlightConfig);
+                _tooltipFormatted = PassiveTooltip.Format(_tooltipTitle, _tooltipBody, HighlightConfig);
 
             tooltipText.text = _tooltipFormatted;
         }
 
         tooltipRoot.SetActive(true);
+        FitTooltip();
+        ApplyTooltipPlacement();
+        RaiseTooltip();
+    }
+
+    /// <summary>
+    /// Draws the tooltip over the match HUD: the indicator sits on the board, whose sorting layer is under
+    /// the UI canvas, so the mana bar would cover it. A canvas of its own lifts just the tooltip.
+    /// </summary>
+    private void RaiseTooltip()
+    {
+        if (_tooltipCanvas == null && !tooltipRoot.TryGetComponent(out _tooltipCanvas))
+            _tooltipCanvas = tooltipRoot.AddComponent<Canvas>();
+
+        // Only takes on an active canvas, so it is set on every show.
+        _tooltipCanvas.overrideSorting = true;
+        _tooltipCanvas.sortingLayerName = TooltipSortingLayer;
+        _tooltipCanvas.sortingOrder = TooltipSortingOrder;
+    }
+
+    /// <summary>Grows the panel to its text. Never under the authored height, which short texts sit in.</summary>
+    private void FitTooltip()
+    {
+        if (tooltipText == null || _tooltipRect == null) return;
+
+        RectTransform textRect = tooltipText.rectTransform;
+        float needed = tooltipText.GetPreferredValues(tooltipText.text, _tooltipTextSize.x, 0f).y;
+        _tooltipGrowth = Mathf.Max(0f, needed - _tooltipTextSize.y);
+
+        textRect.sizeDelta = _tooltipTextSize + new Vector2(0f, _tooltipGrowth);
+        _tooltipRect.sizeDelta = _tooltipSize + new Vector2(0f, _tooltipGrowth);
     }
 
     private void OnMouseExit() => HideTooltip();
@@ -221,9 +252,9 @@ public class HeroPassiveIndicator : MonoBehaviour
 
         if (_tooltipRect != null)
         {
-            _tooltipRect.anchoredPosition = flip
-                ? new Vector2(_tooltipAnchoredPos.x, -_tooltipAnchoredPos.y)
-                : _tooltipAnchoredPos;
+            // What the panel grew by goes away from the icon, so its near edge stays where it is authored.
+            float y = _tooltipAnchoredPos.y + _tooltipGrowth / 2f;
+            _tooltipRect.anchoredPosition = new Vector2(_tooltipAnchoredPos.x, flip ? -y : y);
         }
         else
         {
@@ -244,9 +275,10 @@ public class HeroPassiveIndicator : MonoBehaviour
 
         // Rebinding to a different passive invalidates the cached highlight pass. Compare the raw
         // string: Apply runs on every counter tick, and re-formatting there would be pure waste.
-        if (_tooltipBody != display.body)
+        if (_tooltipBody != display.body || _tooltipTitle != display.title)
         {
             _tooltipBody = display.body;
+            _tooltipTitle = display.title;
             _tooltipFormatted = null;
             HideTooltip();
         }
@@ -257,10 +289,10 @@ public class HeroPassiveIndicator : MonoBehaviour
             return;
         }
 
-        if (iconImage != null)
+        if (visual != null)
         {
-            iconImage.sprite = display.icon;
-            iconImage.color = display.isActive ? activeTint : dormantTint;
+            visual.SetIcon(display.icon);
+            visual.SetIconTint(display.isActive ? activeTint : dormantTint);
         }
 
         // Exactly one shape is lit, chosen by display.type. Both are switched off first so a passive
@@ -270,25 +302,8 @@ public class HeroPassiveIndicator : MonoBehaviour
         bool isCounter = display.type == PassiveIndicatorType.Counter;
 
         // A forged passive always wears the outline, as its yellow forged inline.
-        if (auraOutline != null)
-        {
-            auraOutline.SetActive(isAura || display.isForged);
-            TintAuraOutline(display.isForged);
-        }
+        if (visual != null) visual.SetOutline(isAura || display.isForged, display.isForged);
         if (counterRoot != null) counterRoot.SetActive(isCounter);
-    }
-
-    private void TintAuraOutline(bool forged)
-    {
-        if (!_auraOutlineColorCaptured)
-        {
-            _auraOutlineImage = auraOutline.GetComponent<Image>();
-            if (_auraOutlineImage != null) _auraOutlineBaseColor = _auraOutlineImage.color;
-            _auraOutlineColorCaptured = true;
-        }
-
-        if (_auraOutlineImage != null)
-            _auraOutlineImage.color = forged ? forgedInlineTint : _auraOutlineBaseColor;
     }
 
     /// <summary>Pushes a (possibly fractional, mid-animation) remaining count to the ring and its text.</summary>
@@ -336,7 +351,12 @@ public class HeroPassiveIndicator : MonoBehaviour
         {
             _tooltipRect = tooltipRoot.transform as RectTransform;
 
-            if (_tooltipRect != null) _tooltipAnchoredPos = _tooltipRect.anchoredPosition;
+            if (_tooltipRect != null)
+            {
+                _tooltipAnchoredPos = _tooltipRect.anchoredPosition;
+                _tooltipSize = _tooltipRect.sizeDelta;
+                if (tooltipText != null) _tooltipTextSize = tooltipText.rectTransform.sizeDelta;
+            }
             else _tooltipLocalPos = tooltipRoot.transform.localPosition;
         }
 

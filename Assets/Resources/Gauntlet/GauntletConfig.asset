@@ -32,7 +32,8 @@ MonoBehaviour:
   finalBonusPool:
   - {fileID: 11400000, guid: 9da5528bbab33ea4ab1626c4437e77b9, type: 2}
   battleCardPicks: 2
-  coinsPerKilledMana: 1
+  coinsPer100Score: 10
+  maxScoreCoins: 0
   startingCoins: 0
   shopUnlockAfterWins: 3
   shopCardCount: 3
@@ -42,6 +43,7 @@ MonoBehaviour:
   cardPriceBase: 10
   cardPricePerMana: 4
   shopPool: {fileID: 11400000, guid: a73dbc4109a950e4a855646aba2dabdb, type: 2}
+  tombPool: {fileID: 11400000, guid: 21b30a80468a6814983e1a04ccd2c750, type: 2}
   healAfterWin: 0
   healAfterWinPercent: 0
   keepHeroAttack: 1
@@ -51,22 +53,26 @@ MonoBehaviour:
     enemyHealthMultiplier: 0.25
     enemyDeckSize: 5
     enemyBonuses: 0
-    winCoins: 10
+    minCoins: 6
+    maxCoins: 10
   - label: Battle 2
     enemyHealthMultiplier: 0.4
     enemyDeckSize: 7
     enemyBonuses: 1
-    winCoins: 16
+    minCoins: 8
+    maxCoins: 14
   - label: Battle 3
     enemyHealthMultiplier: 0.7
     enemyDeckSize: 10
     enemyBonuses: 3
-    winCoins: 20
+    minCoins: 10
+    maxCoins: 16
   - label: Final Battle
     enemyHealthMultiplier: 1
     enemyDeckSize: 10
     enemyBonuses: 5
-    winCoins: 26
+    minCoins: 12
+    maxCoins: 20
   avoidMirrorHero: 1
   clearWeatherWithinFirst: 3
   finalMirrorChance: 2

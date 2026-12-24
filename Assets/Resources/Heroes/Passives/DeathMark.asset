@@ -17,7 +17,7 @@ MonoBehaviour:
     twice is Assassinated at the start of your next turn.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: a158c522e64ff994f98fe87edac1554d, type: 2}
-  icon: {fileID: 21300000, guid: 6870c6d4e0d1dab4eabc93e06cf4598d, type: 3}
+  icon: {fileID: 21300000, guid: 464df2e8caf43974a84f3761278646fc, type: 3}
   showIndicator: 1
   indicatorType: 1
   counterSource: 0

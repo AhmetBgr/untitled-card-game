@@ -162,6 +162,12 @@ public class BattleRewardsPanel : MonoBehaviour
     [Tooltip("A level-up's row once its perk is the upgrade of one the hero had; {0} is the upgraded perk's name.")]
     [SerializeField] private string perkUpgradedLabel = "{0} upgraded";
 
+    [Header("Tomb")]
+    [Tooltip("Leaves a looted tomb's find behind. On the pick tab, shown only while a find is up.")]
+    [SerializeField] private Button tombSkipButton;
+    [Tooltip("Prompt over a looted tomb's find. {0} is its name.")]
+    [SerializeField] private string tombFindPrompt = "You found: {0}";
+
     [Header("Timing")]
     [SerializeField] private float scaleInDuration = 0.4f;
     [Tooltip("How long each row takes to pop in, and the stagger between them.")]
@@ -252,6 +258,7 @@ public class BattleRewardsPanel : MonoBehaviour
     void Start()
     {
         if (proceedButton != null) proceedButton.onClick.AddListener(OnProceed);
+        if (tombSkipButton != null) tombSkipButton.onClick.AddListener(SkipTombFind);
     }
 
     /// <summary>
@@ -444,6 +451,12 @@ public class BattleRewardsPanel : MonoBehaviour
 
     private void ReopenPick()
     {
+        if (GauntletRun.TombFindPending)
+        {
+            OpenTombFind();
+            return;
+        }
+
         // The row the running pick belongs to: a bought bonus's, or a milestone's.
         int active = GauntletRun.ActiveShopPick >= 0 ? ShopRowId(GauntletRun.ActiveShopPick)
             : GauntletRun.ActiveLevel >= 0 ? LevelRowId(GauntletRun.ActiveLevel)
@@ -864,6 +877,9 @@ public class BattleRewardsPanel : MonoBehaviour
     /// </summary>
     private void ShowPickScreen()
     {
+        // Only a tomb's find can be skipped; it puts the button back up itself.
+        if (tombSkipButton != null) tombSkipButton.gameObject.SetActive(false);
+
         var tabs = PickTabs;
         if (tabs != null)
         {
@@ -1213,6 +1229,93 @@ public class BattleRewardsPanel : MonoBehaviour
         if (loadout != null && loadout.gameObject.activeSelf) loadout.Show(shiftPanels: false);
 
         ContinueLevelReward(row, fromPick: true);
+    }
+
+    // ---------------------------------------------------------------- Tomb
+
+    /// <summary>
+    /// Puts what the looted tomb held on the pick screen, on its own, with a button to skip it -- or, when it
+    /// is already up behind another tab, brings that tab back. It runs as a perk pick with no row of its
+    /// own, so the rows and Proceed wait for it like for any other.
+    /// </summary>
+    public void OpenTombFind()
+    {
+        if (_leaving || !GauntletRun.TombFindPending) return;
+        if (_pickingPerk || _pickingRow != null)
+        {
+            var tabs = PickTabs;
+            if (tabs != null) tabs.Select(pickTab, animate: true);
+            return;
+        }
+
+        _perkRow = null;
+        _pickingPerk = true;
+        if (perkPanel == null) perkPanel = PerkSelectionPanel.Resolve();
+        ShowPickScreen();
+
+        var perk = GauntletRun.TombPerk;
+        var card = GauntletRun.TombCard;
+        var bonus = GauntletRun.TombBonus;
+        bool opened;
+        if (card != null)
+        {
+            if (cardPanel != null) CardSelectionPanel.Route(cardPanel);
+            CardChoice.Instance.Begin(new[] { card },
+                string.Format(tombFindPrompt, bonus != null ? GauntletRun.BonusName(bonus) : card.cardName),
+                _ => TakeTombFind(), requirePlayerTurn: false);
+            opened = CardChoice.Instance.HasActiveRequest;
+        }
+        else if (perk != null)
+            opened = perkPanel != null && perkPanel.Open(new[] { perk },
+                string.Format(tombFindPrompt, perk.passiveName), _ => TakeTombFind());
+        else
+            opened = bonus != null && perkPanel != null && perkPanel.OpenBonuses(new[] { bonus },
+                string.Format(tombFindPrompt, GauntletRun.BonusName(bonus)), _ => TakeTombFind());
+
+        if (!opened)
+        {
+            // Nothing to show it on: handed over rather than lost with the coins.
+            Debug.LogWarning("BattleRewardsPanel: the tomb's find could not be shown; it is taken as is.");
+            TakeTombFind();
+            return;
+        }
+
+        if (loadout != null)
+        {
+            loadout.Show(activate: !_pickInBackground || PickTabs == null);
+            if (perk != null)
+            {
+                perkPanel.SetUnlockTarget(loadout.PassiveSlot);
+                perkPanel.UnlockTargetFor = loadout.PassiveSlotFor;
+            }
+            else if (card != null) CardSelectionPanel.Resolve()?.SetDeckTarget(loadout.DeckAnchor);
+        }
+        if (tombSkipButton != null) tombSkipButton.gameObject.SetActive(true);
+    }
+
+    private void TakeTombFind()
+    {
+        GauntletRun.TakeTombFind();
+        // Redrawn, so what was found shows on the hero or in the deck as the screen fades.
+        if (loadout != null && loadout.gameObject.activeSelf) loadout.Show(shiftPanels: false);
+        CloseTombFind();
+    }
+
+    private void SkipTombFind()
+    {
+        // The find was just clicked and is on its way to the hero: too late to leave it.
+        bool taken = (perkPanel != null && perkPanel.Taken) || (cardPanel != null && cardPanel.Taken);
+        if (_leaving || taken || !GauntletRun.SkipTombFind()) return;
+
+        CardChoice.Instance.Cancel();
+        CloseTombFind();
+    }
+
+    private void CloseTombFind()
+    {
+        if (perkPanel != null) perkPanel.Close();
+        _pickingPerk = false;
+        ReturnToPanel();
     }
 
     // ---------------------------------------------------------------- Leaving

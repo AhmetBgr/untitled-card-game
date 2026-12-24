@@ -72,6 +72,7 @@ public class LevelTrack : MonoBehaviour
     private int _levelShown = -1;
     private Tween _fill;
     private Sequence _badge;
+    private Vector3? _punchHome;
 
     /// <summary>The "XP to Level" text's fade, and where it rests, for the badge to take its place.</summary>
     private CanvasGroup _nextGroup;
@@ -161,7 +162,9 @@ public class LevelTrack : MonoBehaviour
         if (target != null)
         {
             target.DOKill(true);
-            target.localScale = Vector3.one;
+            // Back to the size it is authored at, which need not be 1.
+            if (_punchHome == null) _punchHome = target.localScale;
+            target.localScale = _punchHome.Value;
             target.DOPunchScale(Vector3.one * levelUpPunch, 0.35f, 6, 0.5f);
         }
 

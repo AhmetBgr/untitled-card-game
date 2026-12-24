@@ -78,10 +78,10 @@ public static partial class GauntletRun
         (IReadOnlyList<BonusSO>)_bonusOptions ?? System.Array.Empty<BonusSO>();
 
     /// <summary>
-    /// Some pick is open -- cards, a perk, or a level-up's bonuses. Only one can be on screen at a time,
+    /// Some pick is open -- cards, a perk, a level-up's bonuses, or a tomb's find. Only one can be on screen at a time,
     /// so nothing that opens a pick of its own may start while this is true.
     /// </summary>
-    public static bool PickOpen => PendingPicks > 0 || PendingPerkPick || PendingLevelBonusPick;
+    public static bool PickOpen => PendingPicks > 0 || PendingPerkPick || PendingLevelBonusPick || TombFindPending;
 
     /// <summary>The level bar is up: a run on levels, with a hero.</summary>
     public static bool LevelsUnlocked => IsActive && UsesLevels && Hero != null;

@@ -97,6 +97,9 @@ public class PerkSelectionPanel : MonoBehaviour
     /// <summary>One choice gives one perk: a second click, on the option beside it, is not a second pick.</summary>
     private bool _taken;
 
+    /// <summary>An option was clicked and is playing out before it is handed back.</summary>
+    public bool Taken => _taken;
+
     private static PerkSelectionPanel _instance;
 
     /// <summary>

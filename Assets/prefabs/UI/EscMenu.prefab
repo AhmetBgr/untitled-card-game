@@ -5201,6 +5201,11 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
+    - target: {fileID: 1383970539594453985, guid: 55a0cb0bc4e17d648869684a95dc6f4b,
+        type: 3}
+      propertyPath: growUpShare
+      value: 1
+      objectReference: {fileID: 0}
     - target: {fileID: 1539327834341404259, guid: 55a0cb0bc4e17d648869684a95dc6f4b,
         type: 3}
       propertyPath: m_AnchorMax.x

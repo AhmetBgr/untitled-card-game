@@ -1,6 +1,7 @@
 using DG.Tweening;
 using UnityEngine;
 using UnityEngine.EventSystems;
+using UnityEngine.Serialization;
 using UnityEngine.UI;
 
 /// <summary>
@@ -16,9 +17,8 @@ using UnityEngine.UI;
 /// Changing between them eases from wherever the blade has got to into the new swing rather than
 /// snapping to the end of it, so a pointer crossing the button in and out never jumps.
 ///
-/// It also owns the pieces that are there only while the pointer is over the button
-/// (<see cref="hoverOnly"/>) -- the flash behind the Proceed label -- fading them up from nothing as the
-/// swing widens and back down as it settles, so the two read as one gesture.
+/// It also owns the pieces that breathe (<see cref="breathing"/>) -- the plate behind the Proceed label:
+/// always there, swelling and fading a little and back, and quicker and fuller while the pointer is over.
 ///
 /// Mirrored by default: a blade lying the other side of upright swings the opposite way, so the cross
 /// opens and closes rather than both blades leaning together. Which side a blade is on is read off its
@@ -40,10 +40,10 @@ public class ProceedPromptSwords : MonoBehaviour, IPointerEnterHandler, IPointer
              "closes. Off, every blade swings the same way and the pair leans together.")]
     [SerializeField] private bool mirror = true;
 
-    [Tooltip("There only while the pointer is over the button: the flash behind the Proceed label. " +
-             "Each is held at nothing and faded back to the alpha it is authored at, so the prefab " +
-             "stays the one place its strength is set.")]
-    [SerializeField] private Graphic[] hoverOnly;
+    [Tooltip("Breathes for as long as the button is up: the plate behind the Proceed label. The alpha and " +
+             "scale it is authored at are the full breath, so the prefab stays the one place its strength is set.")]
+    [FormerlySerializedAs("hoverOnly")]
+    [SerializeField] private Graphic[] breathing;
 
     [Header("Away")]
     [Tooltip("How far the blade rocks either side of its authored angle, in degrees.")]
@@ -56,6 +56,17 @@ public class ProceedPromptSwords : MonoBehaviour, IPointerEnterHandler, IPointer
     [SerializeField] private float hoverAngle = 14f;
     [SerializeField] private float hoverDuration = 0.45f;
 
+    [Header("Breath")]
+    [Tooltip("The breath let out: how much of the authored alpha is left.")]
+    [SerializeField, Range(0f, 1f)] private float breathAlpha = 0.55f;
+    [Tooltip("The same while the pointer is over the button.")]
+    [SerializeField, Range(0f, 1f)] private float hoverBreathAlpha = 0.85f;
+    [Tooltip("The breath let out: how much of the authored size is left.")]
+    [SerializeField, Range(0.5f, 1f)] private float breathScale = 0.93f;
+    [Tooltip("One half of a breath, in or out.")]
+    [SerializeField] private float breathDuration = 1.1f;
+    [SerializeField] private float hoverBreathDuration = 0.45f;
+
     [Header("Easing")]
     [Tooltip("The swing itself, which wants to slow at each end the way a pendulum does.")]
     [SerializeField] private Ease swingEase = Ease.InOutSine;
@@ -67,8 +78,9 @@ public class ProceedPromptSwords : MonoBehaviour, IPointerEnterHandler, IPointer
     private float[] _home;
     private float[] _sign;
 
-    /// <summary>The alpha each hover-only piece is authored at, which is what it fades up to.</summary>
-    private float[] _hoverAlpha;
+    /// <summary>The alpha and scale each breathing piece is authored at: the full breath.</summary>
+    private float[] _fullAlpha;
+    private Vector3[] _fullScale;
 
     private bool _hovered;
 
@@ -93,10 +105,15 @@ public class ProceedPromptSwords : MonoBehaviour, IPointerEnterHandler, IPointer
             _sign[i] = mirror && angle > 180f ? -1f : 1f;
         }
 
-        int shown = hoverOnly != null ? hoverOnly.Length : 0;
-        _hoverAlpha = new float[shown];
-        for (int i = 0; i < shown; i++)
-            if (hoverOnly[i] != null) _hoverAlpha[i] = hoverOnly[i].color.a;
+        int pieces = breathing != null ? breathing.Length : 0;
+        _fullAlpha = new float[pieces];
+        _fullScale = new Vector3[pieces];
+        for (int i = 0; i < pieces; i++)
+        {
+            if (breathing[i] == null) continue;
+            _fullAlpha[i] = breathing[i].color.a;
+            _fullScale[i] = breathing[i].rectTransform.localScale;
+        }
     }
 
     // The button is switched off and on as the screen it is on comes and goes, so the pose is taken here
@@ -130,37 +147,58 @@ public class ProceedPromptSwords : MonoBehaviour, IPointerEnterHandler, IPointer
         Apply(ease: true);
     }
 
-    /// <summary>Everything the current state calls for: the blades' swing, and what shows with it.</summary>
+    /// <summary>Everything the current state calls for: the blades' swing, and the breath.</summary>
     private void Apply(bool ease)
     {
         Swing(ease);
-        Reveal(ease);
+        Breathe(ease);
     }
 
     /// <summary>
-    /// Brings the hover-only pieces up to the alpha they are authored at, or takes them back to nothing.
-    /// On the same clock as the handoff between the two swings, so the flash arrives with the wider
-    /// swing rather than after it.
+    /// Starts every piece breathing at the pace the current state calls for: eased to the full breath from
+    /// wherever it has got to, then out and in again for as long as the state lasts.
     /// </summary>
-    private void Reveal(bool ease)
+    private void Breathe(bool ease)
     {
-        int count = _hoverAlpha != null ? _hoverAlpha.Length : 0;
+        int count = _fullAlpha != null ? _fullAlpha.Length : 0;
         for (int i = 0; i < count; i++)
         {
-            var piece = hoverOnly[i];
+            var piece = breathing[i];
             if (piece == null) continue;
 
-            piece.DOKill();
-            float target = _hovered ? _hoverAlpha[i] : 0f;
+            StopBreath(piece);
 
             if (!ease || !Application.isPlaying || changeDuration <= 0f)
             {
-                SetAlpha(piece, target);
+                SetAlpha(piece, _fullAlpha[i]);
+                piece.rectTransform.localScale = _fullScale[i];
+                BreathLoop(i);
                 continue;
             }
 
-            piece.DOFade(target, changeDuration).SetEase(changeEase).SetUpdate(true);
+            int at = i;
+            piece.rectTransform.DOScale(_fullScale[i], changeDuration).SetEase(changeEase).SetUpdate(true);
+            piece.DOFade(_fullAlpha[i], changeDuration).SetEase(changeEase).SetUpdate(true)
+                .OnComplete(() => BreathLoop(at));
         }
+    }
+
+    private void BreathLoop(int index)
+    {
+        var piece = breathing[index];
+        float duration = _hovered ? hoverBreathDuration : breathDuration;
+        if (piece == null || !Application.isPlaying || duration <= 0f) return;
+
+        float alpha = _fullAlpha[index] * (_hovered ? hoverBreathAlpha : breathAlpha);
+        piece.DOFade(alpha, duration).SetEase(swingEase).SetLoops(-1, LoopType.Yoyo).SetUpdate(true);
+        piece.rectTransform.DOScale(_fullScale[index] * breathScale, duration)
+            .SetEase(swingEase).SetLoops(-1, LoopType.Yoyo).SetUpdate(true);
+    }
+
+    private static void StopBreath(Graphic piece)
+    {
+        piece.DOKill();
+        piece.rectTransform.DOKill();
     }
 
     private static void SetAlpha(Graphic piece, float alpha)
@@ -229,13 +267,14 @@ public class ProceedPromptSwords : MonoBehaviour, IPointerEnterHandler, IPointer
             sword.localEulerAngles = new Vector3(0f, 0f, _home[i]);
         }
 
-        int shown = _hoverAlpha != null ? _hoverAlpha.Length : 0;
-        for (int i = 0; i < shown; i++)
+        int pieces = _fullAlpha != null ? _fullAlpha.Length : 0;
+        for (int i = 0; i < pieces; i++)
         {
-            if (hoverOnly[i] == null) continue;
+            if (breathing[i] == null) continue;
 
-            hoverOnly[i].DOKill();
-            SetAlpha(hoverOnly[i], _hoverAlpha[i]);
+            StopBreath(breathing[i]);
+            SetAlpha(breathing[i], _fullAlpha[i]);
+            breathing[i].rectTransform.localScale = _fullScale[i];
         }
     }
 }

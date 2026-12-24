@@ -83,6 +83,20 @@ public class SettingsPanelController : MonoBehaviour
     [FormerlySerializedAs("referencePixelsPerUnit")]
     [SerializeField] private float authoredPixelsPerUnit = 32f;
 
+    [Tooltip("The window's frame. The window is laid out without the Display section; where the section is " +
+             "shown the frame grows by its height and everything else makes room (ApplyPlatformLayout).")]
+    [SerializeField] private RectTransform frame;
+
+    [Tooltip("What stays above the rows the Display section pushes down: the title, its divider, and the section.")]
+    [SerializeField] private RectTransform[] aboveDisplayRows = new RectTransform[0];
+
+    [Tooltip("The room the Display section takes, in window units.")]
+    [SerializeField] private float displaySectionHeight = 182f;
+
+    [Tooltip("How much of that room the window grows upwards, the rest going down. Half keeps it centred; a " +
+             "host whose window sits low (the pause menu) sends more of it up.")]
+    [SerializeField, Range(0f, 1f)] private float growUpShare = 0.5f;
+
     [Header("Interface")]
     [Tooltip("Whether the in-match action log is expanded. The same setting the log's own Log button flips.")]
     [SerializeField] private ToggleRow actionLogRow = new ToggleRow();
@@ -155,6 +169,7 @@ public class SettingsPanelController : MonoBehaviour
         if (closeButton != null) closeButton.onClick.AddListener(Close);
 
         if (displaySection != null) displaySection.SetActive(GameSettings.SupportsResolution);
+        ApplyPlatformLayout(GameSettings.SupportsResolution);
 
         // Authored on so the panel can be laid out in the editor; never on screen at kickoff.
         if (panel != null) panel.SetActive(false);
@@ -290,6 +305,33 @@ public class SettingsPanelController : MonoBehaviour
             onKeep: null,
             onRevert: () => GameSettings.RestoreDisplayChoice(before));
     }
+
+    /// <summary>
+    /// Makes room for the Display section, or takes it back. The window is authored without it (the browser's
+    /// layout), so with it the frame grows by the section's height: the title and the section move up by
+    /// <see cref="growUpShare"/> of it, every other part of the window down by the rest.
+    /// </summary>
+    private void ApplyPlatformLayout(bool withDisplay)
+    {
+        if (frame == null || withDisplay == _roomForDisplay) return;
+        _roomForDisplay = withDisplay;
+
+        float grow = withDisplay ? displaySectionHeight : -displaySectionHeight;
+        float up = grow * growUpShare;
+        float down = up - grow;
+        frame.sizeDelta += new Vector2(0f, grow / frame.localScale.y);
+        frame.anchoredPosition += new Vector2(0f, (up + down) / 2f);
+
+        foreach (Transform child in frame.parent)
+        {
+            if (child == frame || !(child is RectTransform part)) continue;
+            bool above = Array.IndexOf(aboveDisplayRows, part) >= 0;
+            part.anchoredPosition += new Vector2(0f, above ? up : down);
+        }
+    }
+
+    // Whether the window currently has room made for the Display section.
+    private bool _roomForDisplay;
 
     private static string Describe(Vector2Int size, bool fullscreen) =>
         $"{size.x} × {size.y}, {(fullscreen ? "fullscreen" : "windowed")}";

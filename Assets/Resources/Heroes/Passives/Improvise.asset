@@ -13,11 +13,11 @@ MonoBehaviour:
   m_Name: Improvise
   m_EditorClassIdentifier: Assembly-CSharp::TriggeredHeroPassiveSO
   passiveName: Improvise
-  description: At the end of your turn, if your hand is empty, add a random spell
-    that costs 3 or less to your hand. It costs (5) more.
+  description: At the end of your turn, if your hand is empty, add a low cost spell
+    to your hand. It costs (5) more.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: 476debac99348b5468bd2dd9790120f4, type: 2}
-  icon: {fileID: 21300000, guid: 252a46f049ed1ac439419d12bb564b51, type: 3}
+  icon: {fileID: 21300000, guid: f6e820d5de4a70645873e9bea81083e9, type: 3}
   showIndicator: 1
   indicatorType: 1
   counterSource: 0
@@ -33,6 +33,7 @@ MonoBehaviour:
     minMaxHealth: 0
   suppressesCounterAttack: 0
   heroAttackModifier: 0
+  extraStartingCards: 0
   requireEmptyHand: 1
   minUnspentMana: 0
   actions:

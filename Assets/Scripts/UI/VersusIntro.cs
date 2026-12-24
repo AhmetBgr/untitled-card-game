@@ -650,15 +650,11 @@ public class VersusIntro : MonoBehaviour
             var group = side.indicatorGroups[i];
             if (indicator == null || !indicator.gameObject.activeInHierarchy) continue;
 
-            var target = indicator.transform.Find("BG") as RectTransform;
-            if (target == null) target = (RectTransform)indicator.transform;
-
             float delay = leave + chipDelay + flown++ * chipStagger;
             var flyer = Lift((RectTransform)chip.transform);
-            // The chip's frame and the indicator's BG are the same panel sprite: match those, not the rects.
-            var chipFrame = flyer.rect.Find("DefaultFrame") as RectTransform;
+            // Both wear the same PassiveChipVisual: match its frame, not the rects around it.
             FlyTo(sequence, delay, chipFlightDuration, chipEase, chipEase, chipArc, flyer,
-                chipFrame != null ? chipFrame : flyer.rect, ScreenRect(target, camera));
+                chip.Frame, ScreenRect(indicator.Frame, camera));
 
             float landed = delay + chipFlightDuration;
             lastLanding = Mathf.Max(lastLanding, landed);

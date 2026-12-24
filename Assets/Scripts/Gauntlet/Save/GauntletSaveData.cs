@@ -86,9 +86,6 @@ public class GauntletSaveData
     public int rewardAttack;
     public int playerExtraStartingCards;
 
-    /// <summary>The minions the player's Starting Minion bonuses rolled, by card key. Older saves read empty.</summary>
-    public List<string> playerStartingMinions = new List<string>();
-
     public bool hasSnapshot;
     public HeroSnapshotSave snapshot = new HeroSnapshotSave();
 
@@ -187,7 +184,6 @@ public class EnemySave
     public List<string> bonuses = new List<string>();
     public List<string> ownPassives = new List<string>();
     public List<string> extraPassives = new List<string>();
-    public string startingMinion;
 
     /// <summary>The battle's weather, by asset name; empty for a clear sky (or a save from before weather).</summary>
     public string weather;
@@ -217,6 +213,22 @@ public class ResultsSave
 
     /// <summary>Rows already taken, with what they read once taken.</summary>
     public List<TakenRowSave> takenRows = new List<TakenRowSave>();
+
+    /// <summary>A tomb was looted; the fields below are the last one's find. Older saves read false.</summary>
+    public bool tombLooted;
+    /// <summary>How many of the battle's tombs were looted. Saves from when there was only one read 0.</summary>
+    public int tombsLooted;
+    /// <summary>What it held: <see cref="TombLoot"/> by name.</summary>
+    public string tombLoot;
+    /// <summary>The find, by asset name (a card by its key); a bonus that gives a card fills both.</summary>
+    public string tombBonus;
+    public string tombPerk;
+    public string tombCard;
+    /// <summary>Found, and neither taken nor skipped yet.</summary>
+    public bool tombPending;
+    public bool tombSkipped;
+    /// <summary>The bonus's line or the perk's name, as shown once taken.</summary>
+    public string tombSubject;
 }
 
 [Serializable]

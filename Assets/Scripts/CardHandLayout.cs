@@ -21,6 +21,13 @@ public class CardHandLayout : MonoBehaviour
     [Tooltip("Scale a card shrinks to as it flies onto the deck pile.")]
     public float cardDeckScale = 0.58f;
 
+    [Header("Card created in the hand")]
+    [Tooltip("How long a card made straight in the hand takes to grow out of its slot.")]
+    [SerializeField] private float createDuration = 0.45f;
+
+    // Cards still growing in: their scale belongs to that tween, not to the fan's easing.
+    private readonly HashSet<Transform> _creating = new HashSet<Transform>();
+
     private Transform _peekCard;
     private int _peekIndex = -1;
 
@@ -72,6 +79,35 @@ public class CardHandLayout : MonoBehaviour
         {
             cards.Insert(0, card);
         }
+    }
+
+    // Adds a card made in the hand itself: it takes its slot at once, face up for the player, and grows
+    // there while the others make room. Nothing comes from the deck.
+    public void CreateCard(Transform card)
+    {
+        CardController cardCont = card.GetComponent<CardController>();
+        cardCont.handLayout = this;
+        cardCont.view.UpdateView(cardCont.modal);
+
+        card.SetParent(transform);
+        cards.Insert(0, card);
+
+        GetSlot(0, cards.Count, out Vector3 slotPos, out Quaternion slotRot);
+        card.localPosition = slotPos;
+        card.localRotation = slotRot;
+        card.localScale = Vector3.zero;
+
+        // Not peekable until it is there; a peek would take it out of the fan mid-growth.
+        bool canPeek = cardCont.canPeek;
+        cardCont.canPeek = false;
+        _creating.Add(card);
+
+        card.DOScale(Vector3.one, createDuration).SetEase(Ease.OutBack).SetLink(card.gameObject)
+            .OnKill(() =>
+            {
+                _creating.Remove(card);
+                if (cardCont != null) cardCont.canPeek = canPeek;
+            });
     }
 
     // Inserts a card (or the placeholder) at a specific index without animation.
@@ -164,36 +200,26 @@ public class CardHandLayout : MonoBehaviour
             cards[i].SetAsFirstSibling();
         }
 
-        float angleStep;
-        float startAngle;
-
-        if (count == 1)
-        {
-            angleStep = 0f;
-            startAngle = 0f;
-        }
-        else
-        {
-            angleStep = Mathf.Min(maxAngle / (count - 1), minAngleStep);
-            float totalAngle = angleStep * (count - 1);
-            startAngle = -totalAngle / 2f;
-        }
-
         for (int i = 0; i < count; i++)
         {
-            float angleDeg = startAngle + angleStep * i;
-            float angleRad = angleDeg * Mathf.Deg2Rad;
-
-            float x = Mathf.Sin(angleRad) * radius;
-            float y = -Mathf.Cos(angleRad) * radius + radius;
-
-            Vector3 targetPos = new Vector3(x, y, 0);
-            Quaternion targetRot = Quaternion.Euler(0, 0, angleDeg);
+            GetSlot(i, count, out Vector3 targetPos, out Quaternion targetRot);
 
             Transform card = cards[i];
             card.localPosition = Vector3.Lerp(card.localPosition, targetPos, Time.deltaTime * animationSpeed);
             card.localRotation = Quaternion.Lerp(card.localRotation, targetRot, Time.deltaTime * animationSpeed);
-            card.localScale = Vector3.Lerp(card.localScale, Vector3.one, Time.deltaTime * animationSpeed);
+            if (!_creating.Contains(card))
+                card.localScale = Vector3.Lerp(card.localScale, Vector3.one, Time.deltaTime * animationSpeed);
         }
+    }
+
+    // Where the fan puts card `index` of `count`, in this transform's space.
+    private void GetSlot(int index, int count, out Vector3 position, out Quaternion rotation)
+    {
+        float angleStep = count > 1 ? Mathf.Min(maxAngle / (count - 1), minAngleStep) : 0f;
+        float angleDeg = angleStep * index - angleStep * (count - 1) / 2f;
+        float angleRad = angleDeg * Mathf.Deg2Rad;
+
+        position = new Vector3(Mathf.Sin(angleRad) * radius, -Mathf.Cos(angleRad) * radius + radius, 0f);
+        rotation = Quaternion.Euler(0f, 0f, angleDeg);
     }
 }

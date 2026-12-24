@@ -8,7 +8,8 @@ using UnityEngine.UI;
 /// <summary>
 /// The description box above the game modes in the main menu's Play popup. It is always on screen --
 /// unlike a hover <see cref="UITooltip"/>, which the player has to go looking for -- and its text follows
-/// whichever mode the pointer is over, falling back to <see cref="idleMessage"/> when it is over none.
+/// whichever mode the pointer is over, falling back to the selected mode's
+/// (<see cref="Select"/>), or to <see cref="idleMessage"/> with none selected, when it is over none.
 ///
 /// The box is deliberately a fixed part of the popup rather than a floating panel: three modes in a row
 /// with nothing said about them is a row of three guesses, and a tooltip that covers the buttons it
@@ -69,21 +70,39 @@ public class GameModeInfoPanel : MonoBehaviour
             AddHandler(captured.button.gameObject, EventTriggerType.PointerExit, () =>
             {
                 hovering = Mathf.Max(0, hovering - 1);
-                if (hovering == 0) Write(idleMessage);
+                if (hovering == 0) Write(RestingText);
             });
         }
 
-        Write(idleMessage);
+        Write(RestingText);
+    }
+
+    /// <summary>The mode whose description the box rests on, or null for the idle message.</summary>
+    public void Select(Button mode)
+    {
+        selected = mode;
+        if (hovering == 0) Write(RestingText);
+    }
+
+    private Button selected;
+
+    private string RestingText
+    {
+        get
+        {
+            Entry entry = selected != null ? entries.Find(e => e != null && e.button == selected) : null;
+            return entry != null ? entry.description : idleMessage;
+        }
     }
 
     /// <summary>
-    /// Back to the idle message every time the popup opens. A description left over from the last time
+    /// Back to the resting text every time the popup opens. A description left over from the last time
     /// it was open would otherwise be describing a button the pointer is nowhere near.
     /// </summary>
     void OnEnable()
     {
         hovering = 0;
-        Write(idleMessage);
+        Write(RestingText);
     }
 
     private void Write(string text)

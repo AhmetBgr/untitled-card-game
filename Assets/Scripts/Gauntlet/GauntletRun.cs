@@ -48,7 +48,6 @@ public static partial class GauntletRun
         public readonly List<BonusSO> bonuses = new List<BonusSO>();
         public readonly List<HeroPassiveSO> ownPassives = new List<HeroPassiveSO>();
         public readonly List<HeroPassiveSO> extraPassives = new List<HeroPassiveSO>();
-        public CardSO startingMinion;
         public WeatherSO weather;
 
         /// <summary>
@@ -183,9 +182,7 @@ public static partial class GauntletRun
     public static int Coins { get; private set; }
 
     /// <summary>
-    /// Coins the battle just won still owes: its kills' mana times
-    /// <see cref="GauntletConfigSO.coinsPerKilledMana"/>, plus the encounter's
-    /// <see cref="GauntletConfigSO.Encounter.winCoins"/>. Collected on the rewards panel
+    /// Coins the battle just won still owes (<see cref="CoinsForWin"/>). Collected on the rewards panel
     /// (<see cref="CollectCoins"/>), or on the way out of the battle if somehow left there.
     /// </summary>
     public static int CoinsOwed { get; private set; }
@@ -236,9 +233,6 @@ public static partial class GauntletRun
     /// <summary>Cards the player's Bigger Hand bonuses add to its starting hand.</summary>
     private static int _playerExtraStartingCards;
 
-    /// <summary>The minions the player's Starting Minion bonuses rolled, one per bonus taken, in taking order.</summary>
-    private static readonly List<CardSO> _playerStartingMinions = new List<CardSO>();
-
     /// <summary>
     /// Every bonus the player holds for good: the claimed milestones' and the shop's. Effects that act each
     /// battle (Starting Mana, Stronger Minions) are read from here rather than kept in fields of their own.
@@ -267,7 +261,6 @@ public static partial class GauntletRun
     private static readonly List<BonusSO> _enemyBonuses = new List<BonusSO>();
     private static readonly List<HeroPassiveSO> _enemyOwnPassives = new List<HeroPassiveSO>();
     private static readonly List<HeroPassiveSO> _enemyExtraPassives = new List<HeroPassiveSO>();
-    private static CardSO _enemyStartingMinion;
     private static WeatherSO _enemyWeather;
 
     /// <summary>The next battle's enemy is a copy of the player (<see cref="EnemyRoll.mirror"/>).</summary>
@@ -350,9 +343,6 @@ public static partial class GauntletRun
             return all;
         }
     }
-
-    /// <summary>The minion the next enemy starts with on the board (Starting Minion), or null.</summary>
-    public static CardSO EnemyStartingMinion => _enemyStartingMinion;
 
     /// <summary>
     /// The weather the next battle is fought in, rolled with its enemy (<see cref="WeatherDatabaseSO"/>).
@@ -495,7 +485,6 @@ public static partial class GauntletRun
         _playerExtraPassives.Clear();
         _rewardAttack = 0;
         _playerExtraStartingCards = 0;
-        _playerStartingMinions.Clear();
         Coins = 0;
         CoinsOwed = 0;
         _shopItems = null;
@@ -527,7 +516,6 @@ public static partial class GauntletRun
         _enemyBonuses.Clear();
         _enemyOwnPassives.Clear();
         _enemyExtraPassives.Clear();
-        _enemyStartingMinion = null;
         _enemyWeather = null;
         _enemyMirror = false;
         StopStrongerMinions();
@@ -914,11 +902,11 @@ public static partial class GauntletRun
                 _playerExtraPassives.Add(perk);
                 return bonus.Acquired(perk.passiveName);
 
+            // Rolled afresh as each battle starts (SummonStartingMinions), so there is no minion to name.
             case BonusEffect.StartingMinion:
-                var minion = RollStartingMinion(bonus.amount);
-                if (minion == null) return bonus.Unavailable;
-                _playerStartingMinions.Add(minion);
-                return bonus.Acquired(minion.cardName);
+                return StartingMinionPool(bonus.amount).Count > 0
+                    ? bonus.Acquired(RandomMinionText(bonus))
+                    : bonus.Unavailable;
 
             case BonusEffect.Rest:
                 if (_snapshot == null) return bonus.Unavailable;
@@ -936,12 +924,8 @@ public static partial class GauntletRun
         }
     }
 
-    /// <summary>A random base minion costing <paramref name="cost"/>, or null if there is none.</summary>
-    private static CardSO RollStartingMinion(int cost)
-    {
-        var minions = StartingMinionPool(cost);
-        return minions.Count > 0 ? minions[Rng.Range(0, minions.Count)] : null;
-    }
+    /// <summary>What a Starting Minion bonus names in its wording: which minion it is stays a surprise.</summary>
+    private static string RandomMinionText(BonusSO bonus) => $"a random {bonus.amount}-mana minion";
 
     private static List<CardSO> StartingMinionPool(int cost) =>
         BaseCardPool().FindAll(c => c.cost == cost && c.health > 0);
@@ -961,14 +945,23 @@ public static partial class GauntletRun
         return collected;
     }
 
-    /// <summary>What a won battle pays: its kills' mana at the configured rate, plus the encounter's win bonus.</summary>
+    /// <summary>
+    /// What a won battle pays: a random amount in the encounter's range, plus a bonus for the score. Rolled
+    /// once, as the battle is won.
+    /// </summary>
     private static int CoinsForWin(int encounterIndex, MatchStats stats)
     {
-        int kills = stats != null ? Mathf.Max(0, stats.enemyManaKilled) * Config.coinsPerKilledMana : 0;
-        int win = encounterIndex >= 0 && encounterIndex < Config.encounters.Count
-            ? Config.encounters[encounterIndex].winCoins
-            : 0;
-        return GauntletConfigSO.EvenCoins(kills + win);
+        int win = 0;
+        if (encounterIndex >= 0 && encounterIndex < Config.encounters.Count)
+        {
+            var encounter = Config.encounters[encounterIndex];
+            win = Rng.Range(encounter.minCoins, Mathf.Max(encounter.minCoins, encounter.maxCoins) + 1);
+        }
+
+        int bonus = stats != null ? Mathf.RoundToInt(Mathf.Max(0, stats.TotalScore) / 100f * Config.coinsPer100Score) : 0;
+        if (Config.maxScoreCoins > 0) bonus = Mathf.Min(bonus, Config.maxScoreCoins);
+
+        return GauntletConfigSO.EvenCoins(win + bonus);
     }
 
     // ---------------------------------------------------------------- Shop
@@ -1289,23 +1282,9 @@ public static partial class GauntletRun
     public static string BonusDescription(BonusSO bonus, SelectionSide side = SelectionSide.Player)
     {
         if (bonus == null) return BonusSO.NoBonusDescription;
-        if (bonus.effect != BonusEffect.StartingMinion) return bonus.Description();
-
-        var names = new List<string>();
-        if (side == SelectionSide.Opponent)
-        {
-            if (_enemyStartingMinion != null) names.Add(_enemyStartingMinion.cardName);
-        }
-        else
-        {
-            // A minion's cost is what rolled it, so it tells which Starting Minion bonus it came from.
-            foreach (var minion in _playerStartingMinions)
-                if (minion != null && minion.cost == bonus.amount) names.Add(minion.cardName);
-        }
-
-        return bonus.Description(names.Count > 0
-            ? string.Join(", ", names)
-            : $"a random {bonus.amount}-mana minion");
+        return bonus.effect == BonusEffect.StartingMinion
+            ? bonus.Description(RandomMinionText(bonus))
+            : bonus.Description();
     }
 
     /// <summary>
@@ -1469,13 +1448,12 @@ public static partial class GauntletRun
         roll.ownPassives.AddRange(_playerOwnPassives);
         roll.extraPassives.Clear();
         roll.extraPassives.AddRange(_playerExtraPassives);
-        roll.startingMinion = null;
     }
 
     /// <summary>The enemy just rolled into the live fields, copied out.</summary>
     private static EnemyRoll TakeRolledEnemy()
     {
-        var roll = new EnemyRoll { hero = _enemyHero, startingMinion = _enemyStartingMinion, weather = _enemyWeather };
+        var roll = new EnemyRoll { hero = _enemyHero, weather = _enemyWeather };
         roll.deck.AddRange(_enemyDeck);
         roll.bonuses.AddRange(_enemyBonuses);
         roll.ownPassives.AddRange(_enemyOwnPassives);
@@ -1491,7 +1469,6 @@ public static partial class GauntletRun
         if (roll.mirror) CopyPlayerInto(roll);
         _enemyMirror = roll.mirror;
         _enemyHero = roll.hero;
-        _enemyStartingMinion = roll.startingMinion;
         _enemyWeather = roll.weather;
         _enemyDeck.AddRange(roll.deck);
         _enemyBonuses.AddRange(roll.bonuses);
@@ -1527,9 +1504,6 @@ public static partial class GauntletRun
         int extraPassives = _enemyBonuses.FindAll(b =>
             b.effect == BonusEffect.ExtraPassive || b.effect == BonusEffect.NewPerk).Count;
         if (extraPassives > 0) _enemyExtraPassives.AddRange(RollExtraPassives(extraPassives));
-
-        var vanguard = EnemyBonus(BonusEffect.StartingMinion);
-        if (vanguard != null) _enemyStartingMinion = RollStartingMinion(vanguard.amount);
 
         var upgradedDeck = EnemyBonus(BonusEffect.UpgradedDeck);
         _enemyDeck.AddRange(upgradedDeck != null
@@ -1694,7 +1668,7 @@ public static partial class GauntletRun
     }
 
     /// <summary>
-    /// Starting Minion: puts the side's rolled minions (the enemy's one, the player's one per bonus taken)
+    /// Starting Minion: rolls a minion for each such bonus the side holds and puts them
     /// on random free tiles of its spawn row. Runs at match setup, after the heroes' passives register so
     /// their auras stamp them like any other summon.
     /// </summary>
@@ -1702,9 +1676,16 @@ public static partial class GauntletRun
     {
         if (!IsActive || agent == null || GameManager.Instance == null) return;
 
+        // Off a stream of its own, fixed per battle: every battle brings different minions, but one walked
+        // out of and restarted brings the same ones rather than a reroll.
+        var rng = new System.Random(RunRandom.Derive(_seed, EncounterIndex, 0x5647 + (int)side));
         var minions = new List<CardSO>();
-        if (side == SelectionSide.Player || _enemyMirror) minions.AddRange(_playerStartingMinions);
-        else if (_enemyStartingMinion != null) minions.Add(_enemyStartingMinion);
+        foreach (var bonus in BonusesOf(side))
+        {
+            if (bonus == null || bonus.effect != BonusEffect.StartingMinion) continue;
+            var pool = StartingMinionPool(bonus.amount);
+            if (pool.Count > 0) minions.Add(pool[rng.Next(pool.Count)]);
+        }
 
         // Same row convention as ActionHolder.SpawnRowOf: the player summons on row 2, the opponent on 0.
         int spawnRow = agent == GameManager.Instance.player ? 2 : 0;
@@ -2164,7 +2145,6 @@ public static partial class GauntletRun
             playerExtraPassives = PassiveKeys(_playerExtraPassives),
             rewardAttack = _rewardAttack,
             playerExtraStartingCards = _playerExtraStartingCards,
-            playerStartingMinions = CardKeys(_playerStartingMinions),
 
             coins = Coins,
             coinsOwed = CoinsOwed,
@@ -2210,7 +2190,6 @@ public static partial class GauntletRun
                 deck = CardKeys(enemy.deck),
                 ownPassives = PassiveKeys(enemy.ownPassives),
                 extraPassives = PassiveKeys(enemy.extraPassives),
-                startingMinion = CardKey(enemy.startingMinion),
                 weather = enemy.weather != null ? enemy.weather.name : null,
                 mirror = enemy.mirror,
             };
@@ -2387,7 +2366,6 @@ public static partial class GauntletRun
         Passives(data.playerExtraPassives, _playerExtraPassives);
         _rewardAttack = data.rewardAttack;
         _playerExtraStartingCards = data.playerExtraStartingCards;
-        if (data.playerStartingMinions != null) Cards(data.playerStartingMinions, _playerStartingMinions);
 
         Coins =GauntletConfigSO.EvenCoins(data.coins);
         CoinsOwed = GauntletConfigSO.EvenCoins(data.coinsOwed);
@@ -2434,7 +2412,6 @@ public static partial class GauntletRun
             var enemy = new EnemyRoll
             {
                 hero = HeroOf(save.hero),
-                startingMinion = Card(save.startingMinion),
                 weather = WeatherDatabaseSO.Load().GetByName(save.weather),
                 mirror = save.mirror,
             };

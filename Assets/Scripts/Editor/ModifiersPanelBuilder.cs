@@ -98,7 +98,6 @@ public static class ModifiersPanelBuilder
     private static readonly Color BodyColor = new Color(0.82f, 0.82f, 0.82f, 1f);
     private static readonly Color HighlightColor = new Color(1f, 0.788f, 0.353f, 1f);
     private static readonly Color BackdropColor = new Color(0f, 0f, 0f, 0.85f);
-    private static readonly Color ChipBackColor = new Color(0f, 0f, 0f, 0.55f);
 
     [MenuItem("Tools/Modifiers/Install Custom Game Modifiers")]
     public static void InstallAll()
@@ -616,12 +615,17 @@ public static class ModifiersPanelBuilder
         return prefab != null ? prefab : BuildPassivePanelPrefab();
     }
 
-    /// <summary>Rebuilds the passive picker and its chip from scratch, THROWING AWAY hand-edits to them.</summary>
+    /// <summary>Rebuilds the passive picker from scratch, THROWING AWAY hand-edits to it.</summary>
     [MenuItem("Tools/Modifiers/Rebuild Passive Picker Prefabs (discards hand-edits)")]
     public static GameObject BuildPassivePanelPrefab()
     {
-        GameObject chip = BuildPassiveChipPrefab();
-        if (chip == null) return null;
+        // The chip is hand-authored around PassiveChipVisual.prefab, so it is used as it is, never rebuilt.
+        GameObject chip = AssetDatabase.LoadAssetAtPath<GameObject>(PassiveChipPrefabPath);
+        if (chip == null)
+        {
+            Debug.LogError($"[Modifiers] missing {PassiveChipPrefabPath}");
+            return null;
+        }
 
         GameObject canvasGo = TempCanvas();
         try
@@ -669,60 +673,6 @@ public static class ModifiersPanelBuilder
 
             GameObject prefab = PrefabUtility.SaveAsPrefabAsset(rootGo, PassivePanelPrefabPath);
             Debug.Log($"[Modifiers] built {PassivePanelPrefabPath}");
-            return prefab;
-        }
-        finally
-        {
-            Object.DestroyImmediate(canvasGo);
-        }
-    }
-
-    private static GameObject BuildPassiveChipPrefab()
-    {
-        GameObject canvasGo = TempCanvas();
-        try
-        {
-            GameObject rootGo = NewUI("PassiveChip", canvasGo.transform);
-            var root = (RectTransform)rootGo.transform;
-            SetRect(root, 0f, 0f, ChipSize, ChipSize);
-
-            var element = rootGo.AddComponent<LayoutElement>();
-            element.preferredWidth = ChipSize;
-            element.preferredHeight = ChipSize;
-
-            var back = rootGo.AddComponent<Image>();
-            back.color = ChipBackColor;
-            back.raycastTarget = true;
-
-            var tooltip = rootGo.AddComponent<UITooltipTrigger>();
-            var chip = rootGo.AddComponent<PassiveChipButton>();
-
-            Image frame = MakeImage(root, "SelectedFrame", HighlightColor);
-            frame.sprite = LoadFrameSprite();
-            frame.type = Image.Type.Sliced;
-            frame.pixelsPerUnitMultiplier = 2f;
-            SetRect(frame.rectTransform, 0f, 0f, ChipSize / 4f + 1f, ChipSize / 4f + 1f);
-            frame.rectTransform.localScale = Vector3.one * 4f;
-
-            Image icon = MakeImage(root, "Icon", Color.white);
-            icon.preserveAspect = true;
-            SetRect(icon.rectTransform, 0f, 0f, ChipSize - 8f, ChipSize - 8f);
-
-            TMP_FontAsset bodyFont = AssetDatabase.LoadAssetAtPath<TMP_FontAsset>(BodyFontPath);
-            TextMeshProUGUI locked = MakeText(root, "LockedOverlay", bodyFont, 9f, HighlightColor, TextAlignmentOptions.Center);
-            locked.text = "HERO";
-            locked.fontStyle = FontStyles.Bold;
-            SetRect(locked.rectTransform, 0f, -ChipSize * 0.5f + 5f, ChipSize, 12f);
-
-            var serialized = new SerializedObject(chip);
-            serialized.FindProperty("icon").objectReferenceValue = icon;
-            serialized.FindProperty("selectedFrame").objectReferenceValue = frame.gameObject;
-            serialized.FindProperty("lockedOverlay").objectReferenceValue = locked.gameObject;
-            serialized.FindProperty("tooltip").objectReferenceValue = tooltip;
-            serialized.ApplyModifiedPropertiesWithoutUndo();
-
-            GameObject prefab = PrefabUtility.SaveAsPrefabAsset(rootGo, PassiveChipPrefabPath);
-            Debug.Log($"[Modifiers] built {PassiveChipPrefabPath}");
             return prefab;
         }
         finally

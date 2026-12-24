@@ -1553,13 +1553,13 @@ MonoBehaviour:
     panel: {fileID: 0}
     cascade: 0
   lastMatchStats: {fileID: 0}
-  exitDuration: 0.5
+  exitDuration: 0.3
   exitEase: 18
   enterGap: 0
-  enterDuration: 0.6
+  enterDuration: 0.36
   enterEase: 18
   offscreenMargin: 50
-  cascadeSpread: 0.2
+  cascadeSpread: 0.12
 --- !u!1 &8632851731262196031
 GameObject:
   m_ObjectHideFlags: 0

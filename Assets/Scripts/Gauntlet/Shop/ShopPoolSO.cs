@@ -25,7 +25,7 @@ public class ShopPoolSO : ScriptableObject
         public BonusSO bonus;
 
         [Tooltip("What it sells for. Always even.")]
-        [Min(0)] public int price = 30;
+        [EvenCoins] public int price = 30;
 
         [Tooltip("How often it turns up against the others still eligible: one at 20 is twice as likely " +
                  "as one at 10.")]

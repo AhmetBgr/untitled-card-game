@@ -2268,7 +2268,7 @@ RectTransform:
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
   m_AnchorMin: {x: 0.5, y: 0.5}
   m_AnchorMax: {x: 0.5, y: 0.5}
-  m_AnchoredPosition: {x: 0, y: 358}
+  m_AnchoredPosition: {x: 0, y: 178}
   m_SizeDelta: {x: 0, y: 0}
   m_Pivot: {x: 0.5, y: 0.5}
 --- !u!1 &3810638774016575817
@@ -5308,6 +5308,12 @@ MonoBehaviour:
   - {fileID: 7328064915429283164}
   - {fileID: 1926854319333652587}
   authoredPixelsPerUnit: 32
+  frame: {fileID: 1185769688246355160}
+  aboveDisplayRows:
+  - {fileID: 5825238427506694627}
+  - {fileID: 4874693544365956288}
+  - {fileID: 2201783590264801094}
+  displaySectionHeight: 182
   actionLogRow:
     toggle: {fileID: 8480013414485427032}
     stateLabel: {fileID: 5954271987215367735}

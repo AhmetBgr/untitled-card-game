@@ -16,7 +16,7 @@ MonoBehaviour:
   description: Start each battle with an extra card in your hand.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: b2c78dc93b174ee46b4cbc61313f496f, type: 2}
-  icon: {fileID: 21300000, guid: 454af15abfdad9c4f9815be3d2026489, type: 3}
+  icon: {fileID: 21300000, guid: 809d8ad87cf10164386dc442edad65e3, type: 3}
   showIndicator: 1
   indicatorType: 0
   counterSource: 0

@@ -51,6 +51,13 @@ public class WeatherHudView : MonoBehaviour
         }
     }
 
+    // Saved switched on in a scene or prefab, it would show its placeholder icon in a battle with no weather.
+    // Woken by Show itself, the weather is already set.
+    private void Awake()
+    {
+        if (_weather == null) gameObject.SetActive(false);
+    }
+
     /// <summary>
     /// The HUD's weather view in the open scene (it starts inactive), or null. The versus intro's copy
     /// (<see cref="VersusIntro"/>) is not it: that one is driven by the intro itself.

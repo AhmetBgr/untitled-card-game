@@ -16,7 +16,7 @@ MonoBehaviour:
   description: Enemy attacks have a 15% chance to miss this hero completely.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: 2790bf3c92fa3c54e9557c31ce8c6f05, type: 2}
-  icon: {fileID: 21300000, guid: 2b1b60080a9ad3f46aa36f0b974081e9, type: 3}
+  icon: {fileID: 21300000, guid: 5c1e96d898eed164da7f4389362d00b7, type: 3}
   showIndicator: 1
   indicatorType: 1
   counterSource: 0

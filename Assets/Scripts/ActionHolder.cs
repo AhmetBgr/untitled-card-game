@@ -822,7 +822,12 @@ public class ActionHolder : ScriptableObject
     {
         curActionsList.Enqueue(_SelectAllMinionsAdjacentToThis());
     }
-    public IEnumerator _SelectAllMinionsAdjacentToThis()
+    /// <summary>As SelectAllMinionsAdjacentToThis, leaving out the other side's minions.</summary>
+    public void SelectAllFriendlyMinionsAdjacentToThis()
+    {
+        curActionsList.Enqueue(_SelectAllMinionsAdjacentToThis(friendlyOnly: true));
+    }
+    public IEnumerator _SelectAllMinionsAdjacentToThis(bool friendlyOnly = false)
     {
         selectedMinions.Clear();
         if (thisMinion == null) yield break;
@@ -844,6 +849,7 @@ public class ActionHolder : ScriptableObject
 
             Vector3Int cellPos = Vector3Int.RoundToInt(cell.pos);
             if (Mathf.Abs(cellPos.x - origin.x) + Mathf.Abs(cellPos.y - origin.y) != 1) continue;
+            if (friendlyOnly && minion.owner != thisMinion.owner) continue;
 
             selectedMinions.Add(minion);
         }
@@ -1580,7 +1586,8 @@ public class ActionHolder : ScriptableObject
             ? selectedAgent
             : (GameManager.Instance.isPlayerTurn ? GameManager.Instance.player : GameManager.Instance.opponent);
 
-        CardController created = agent.AddCard(rolled);
+        // Made in the hand, not drawn: it must not look like it came off the deck.
+        CardController created = agent.AddCard(rolled, createdInHand: true);
         selectedCards.Clear();
         if (created == null) yield break; // hand full: the card is lost, as an overdrawn card would be
 

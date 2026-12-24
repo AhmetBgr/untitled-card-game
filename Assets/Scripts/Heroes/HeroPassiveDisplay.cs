@@ -100,7 +100,7 @@ public readonly struct HeroPassiveDisplay
     /// <summary>True for a forged (upgraded) passive: the indicator wears the yellow forged inline.</summary>
     public readonly bool isForged;
 
-    /// <summary>Passive name. Not rendered on the board row today; carried for a future tooltip.</summary>
+    /// <summary>Passive name, the heading of the indicator's tooltip.</summary>
     public readonly string title;
 
     /// <summary>Passive description, RAW. Formatting is the view's job (see CardTextFormatter).</summary>

@@ -450,7 +450,7 @@ PrefabInstance:
         type: 3}
       propertyPath: defaultFrame
       value: 
-      objectReference: {fileID: 87277503}
+      objectReference: {fileID: 0}
     - target: {fileID: 4287012390633982959, guid: aa6c55dd70c98da498c12bf919cdba95,
         type: 3}
       propertyPath: m_Name
@@ -589,12 +589,6 @@ PrefabInstance:
 --- !u!224 &87277502 stripped
 RectTransform:
   m_CorrespondingSourceObject: {fileID: 6079530665698419582, guid: aa6c55dd70c98da498c12bf919cdba95,
-    type: 3}
-  m_PrefabInstance: {fileID: 87277501}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &87277503 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 761605697977786615, guid: aa6c55dd70c98da498c12bf919cdba95,
     type: 3}
   m_PrefabInstance: {fileID: 87277501}
   m_PrefabAsset: {fileID: 0}
@@ -1423,6 +1417,7 @@ MonoBehaviour:
   peekPosition: {fileID: 0}
   cardinitialScale: 0.58
   cardDeckScale: 0.47
+  createDuration: 0.45
 --- !u!224 &148134812
 RectTransform:
   m_ObjectHideFlags: 0
@@ -5122,6 +5117,7 @@ MonoBehaviour:
   peekPosition: {fileID: 251172275}
   cardinitialScale: 0.58
   cardDeckScale: 0.47
+  createDuration: 0.45
 --- !u!1 &672138209
 GameObject:
   m_ObjectHideFlags: 0
@@ -28708,7 +28704,7 @@ PrefabInstance:
         type: 3}
       propertyPath: defaultFrame
       value: 
-      objectReference: {fileID: 4344699890749838746}
+      objectReference: {fileID: 0}
     - target: {fileID: 5124078781883056867, guid: 30a33505ff8cf8c42b57f28056241477,
         type: 3}
       propertyPath: m_AnchorMax.y
@@ -29589,7 +29585,7 @@ PrefabInstance:
         type: 3}
       propertyPath: defaultFrame
       value: 
-      objectReference: {fileID: 4344699890749838744}
+      objectReference: {fileID: 0}
     - target: {fileID: 7512371120337314731, guid: 30a33505ff8cf8c42b57f28056241477,
         type: 3}
       propertyPath: m_AnchoredPosition.x
@@ -29959,7 +29955,7 @@ PrefabInstance:
         type: 3}
       propertyPath: defaultFrame
       value: 
-      objectReference: {fileID: 4344699890749838745}
+      objectReference: {fileID: 0}
     - target: {fileID: 8534935661697317957, guid: 30a33505ff8cf8c42b57f28056241477,
         type: 3}
       propertyPath: m_AnchorMax.y
@@ -30135,24 +30131,6 @@ PrefabInstance:
     m_AddedGameObjects: []
     m_AddedComponents: []
   m_SourcePrefab: {fileID: 100100000, guid: 30a33505ff8cf8c42b57f28056241477, type: 3}
---- !u!1 &4344699890749838744 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 6103040092158669958, guid: 30a33505ff8cf8c42b57f28056241477,
-    type: 3}
-  m_PrefabInstance: {fileID: 4344699890749838743}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &4344699890749838745 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 5040894406711163085, guid: 30a33505ff8cf8c42b57f28056241477,
-    type: 3}
-  m_PrefabInstance: {fileID: 4344699890749838743}
-  m_PrefabAsset: {fileID: 0}
---- !u!1 &4344699890749838746 stripped
-GameObject:
-  m_CorrespondingSourceObject: {fileID: 8444548072142925306, guid: 30a33505ff8cf8c42b57f28056241477,
-    type: 3}
-  m_PrefabInstance: {fileID: 4344699890749838743}
-  m_PrefabAsset: {fileID: 0}
 --- !u!1001 &5057474908699251949
 PrefabInstance:
   m_ObjectHideFlags: 0
@@ -30376,6 +30354,11 @@ PrefabInstance:
         type: 3}
       propertyPath: m_Name
       value: WeatherHUD
+      objectReference: {fileID: 0}
+    - target: {fileID: 409550379613936553, guid: 139ee18954182fb42aa38f3e5a6254a4,
+        type: 3}
+      propertyPath: m_IsActive
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 8272248968631914821, guid: 139ee18954182fb42aa38f3e5a6254a4,
         type: 3}

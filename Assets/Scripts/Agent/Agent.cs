@@ -503,7 +503,9 @@ public class Agent : MonoBehaviour
     /// added (full hand, null SO) — callers that need to keep tweaking it, e.g. the Discover verb zeroing
     /// the cost of what the player picked, read it off the return value.
     /// </summary>
-    public CardController AddCard(CardSO cardSO, Transform startPos = null)
+    /// <param name="createdInHand">The card is made in the hand: it grows out of its own slot instead of
+    /// flying in from the deck (or <paramref name="startPos"/>).</param>
+    public CardController AddCard(CardSO cardSO, Transform startPos = null, bool createdInHand = false)
     {
         UpdateHand();
 
@@ -517,7 +519,8 @@ public class Agent : MonoBehaviour
 
         CardController cardObj = InstantiateCard(cardSO);
         hand.Add(cardObj);
-        cardHandLayout.AddCard(cardObj.transform, startPos);
+        if (createdInHand) cardHandLayout.CreateCard(cardObj.transform);
+        else cardHandLayout.AddCard(cardObj.transform, startPos);
 
         GameManager.Instance.TriggerCardDrawActions(this);
         deckViewHandler.UpdateView(deck.Count, deck.Count == 0 ? false : deck[deck.Count - 1].isUpgraded);

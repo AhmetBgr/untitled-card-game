@@ -1,9 +1,12 @@
+using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 /// <summary>
-/// Drives the title screen. Play opens a popup with the game modes: Quick Play drops straight into a
+/// Drives the title screen. Play opens a popup with the game modes: a click on one selects it, and the
+/// button under the modes starts it -- or, for Forged in Battle with a run saved, resumes it,
+/// with one to abandon it beneath. Quick Play drops straight into a
 /// match with a random hero and a freshly rolled deck on both sides, Custom Game opens the full setup
 /// scene, and Forged in Battle starts a draft gauntlet run in the Game scene, on its draft. Settings and Credits
 /// open their own overlays, Quit leaves the game.
@@ -21,14 +24,25 @@ public class MainMenuManager : MonoBehaviour
     [SerializeField] private Button quitButton;
 
     [Header("Play")]
-    [Tooltip("Overlay shown by the Play button, holding one button per game mode. Its backdrop blocks the " +
+    [Tooltip("Overlay shown by the Play button, holding one card per game mode. Its backdrop blocks the " +
              "menu underneath.")]
     [SerializeField] private GameObject playPanel;
-    [SerializeField] private Button quickPlayButton;
-    [SerializeField] private Button customGameButton;
+    [SerializeField] private GameModeCard quickPlayCard;
+    [SerializeField] private GameModeCard customGameCard;
 
     [Tooltip("Starts a new draft gauntlet run (see GauntletRun) in the Game scene, on its draft.")]
-    [SerializeField] private Button forgedInBattleButton;
+    [SerializeField] private GameModeCard forgedInBattleCard;
+
+    [SerializeField] private GameModeInfoPanel modeInfo;
+
+    [Tooltip("Starts the selected mode. Reads Resume for a saved run.")]
+    [SerializeField] private Button startModeButton;
+    [SerializeField] private TMP_Text startModeLabel;
+    [SerializeField] private string startText = "Play";
+    [SerializeField] private string resumeText = "Resume";
+
+    [Tooltip("Under the start button while Forged in Battle is selected and has a run saved.")]
+    [SerializeField] private Button abandonRunButton;
 
     [SerializeField] private Button closePlayButton;
 
@@ -68,17 +82,15 @@ public class MainMenuManager : MonoBehaviour
         if (closePlayButton != null)
             closePlayButton.onClick.AddListener(() => ShowPlay(false));
 
-        if (quickPlayButton != null)
-            quickPlayButton.onClick.AddListener(OnQuickPlay);
+        foreach (var card in ModeCards)
+            if (card != null) card.Clicked += SelectMode;
 
-        if (customGameButton != null)
-            customGameButton.onClick.AddListener(() => GoToScene(customGameSceneName));
+        if (startModeButton != null)
+            startModeButton.onClick.AddListener(StartSelectedMode);
 
-        if (forgedInBattleButton != null)
-        {
-            forgedInBattleButton.interactable = true;
-            forgedInBattleButton.onClick.AddListener(OnForgedInBattle);
-        }
+        if (abandonRunButton != null)
+            abandonRunButton.onClick.AddListener(() =>
+                GauntletRunPrompts.ConfirmAbandon(() => SelectMode(_selectedMode)));
 
         if (creditsButton != null)
             creditsButton.onClick.AddListener(() => ShowCredits(true));
@@ -106,8 +118,8 @@ public class MainMenuManager : MonoBehaviour
         MatchModifiers.Clear();
 
         // Coming back to the menu lets go of the Forged in Battle run in memory, but it stays saved:
-        // the Forged in Battle button resumes it. Only the run's own result screen and the pause menu's
-        // Abandon Run throw a run away.
+        // the Play popup resumes it. Only the run's own result screen and an
+        // Abandon Run button throw a run away.
         GauntletRun.Unload();
 
         // Always open on the menu itself, however the panels were left in the editor.
@@ -154,7 +166,7 @@ public class MainMenuManager : MonoBehaviour
 
     void Update()
     {
-        if (!Input.GetKeyDown(KeyCode.Escape)) return;
+        if (!Input.GetKeyDown(KeyCode.Escape) || ConfirmationPopup.ConsumesEscape) return;
 
         // One layer at a time, and the settings first: they are the panel that can be opened from on top
         // of the others, so they are the one Escape has to reach first. Play and Credits never overlap --
@@ -187,6 +199,37 @@ public class MainMenuManager : MonoBehaviour
     {
         if (playPanel != null)
             playPanel.SetActive(show);
+
+        // Opens on Forged in Battle, whatever was selected the last time.
+        if (show) SelectMode(forgedInBattleCard);
+    }
+
+    private GameModeCard _selectedMode;
+
+    private GameModeCard[] ModeCards => new[] { customGameCard, forgedInBattleCard, quickPlayCard };
+
+    /// <summary>Outlines the mode and puts up the buttons that go with it. Null = none selected.</summary>
+    void SelectMode(GameModeCard mode)
+    {
+        _selectedMode = mode;
+
+        foreach (var card in ModeCards)
+            if (card != null) card.SetSelected(card == mode);
+        if (modeInfo != null) modeInfo.Select(mode != null ? mode.Button : null);
+
+        bool resumes = mode != null && mode == forgedInBattleCard && GauntletRun.HasSavedRun;
+        if (startModeButton != null) startModeButton.gameObject.SetActive(mode != null);
+        if (startModeLabel != null) startModeLabel.text = resumes ? resumeText : startText;
+        if (abandonRunButton != null) abandonRunButton.gameObject.SetActive(resumes);
+    }
+
+    void StartSelectedMode()
+    {
+        if (_selectedMode == null) return;
+
+        if (_selectedMode == quickPlayCard) OnQuickPlay();
+        else if (_selectedMode == customGameCard) GoToScene(customGameSceneName);
+        else OnForgedInBattle();
     }
 
     void ShowCredits(bool show)

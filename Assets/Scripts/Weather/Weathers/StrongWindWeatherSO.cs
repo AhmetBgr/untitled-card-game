@@ -83,8 +83,11 @@ public class StrongWindWeather : WeatherEffect
                 }
                 else
                 {
-                    // Pinned against the edge, the rock or another unit: a nudge, never a collision.
-                    minion.transform.DOPunchPosition((Vector3)_dir * 0.08f, 0.25f, 0).SetLink(minion.gameObject);
+                    // Blown into another minion it collides with it, as a blocked advance does (Reinforced
+                    // Plating hurts an enemy it hits). Against the edge or the rock it is only a nudge.
+                    var blocker = Board.MinionAt(new Vector2Int(x + _dir.x, y));
+                    if (blocker != null) minion.FailedMove((Vector3)_dir * 1.6f, blocker);
+                    else minion.transform.DOPunchPosition((Vector3)_dir * 0.08f, 0.25f, 0).SetLink(minion.gameObject);
                 }
             }
         }

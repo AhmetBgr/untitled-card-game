@@ -93,8 +93,8 @@ MonoBehaviour:
   m_faceColor:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontSize: 30
-  m_fontSizeBase: 30
+  m_fontSize: 36
+  m_fontSizeBase: 36
   m_fontWeight: 400
   m_enableAutoSizing: 0
   m_fontSizeMin: 18
@@ -396,7 +396,7 @@ RectTransform:
   m_GameObject: {fileID: 4149779924642251272}
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
-  m_LocalScale: {x: 1.79, y: 0.4, z: 0.4}
+  m_LocalScale: {x: 2.2, y: 0.55, z: 0.4}
   m_ConstrainProportionsScale: 0
   m_Children: []
   m_Father: {fileID: 7843755061447946164}
@@ -613,12 +613,17 @@ MonoBehaviour:
   - {fileID: 6286971122780719284}
   - {fileID: 4328228082817075627}
   mirror: 1
-  hoverOnly:
+  breathing:
   - {fileID: 9086734904172462210}
   idleAngle: 4
   idleDuration: 1.6
   hoverAngle: 20
   hoverDuration: 1
+  breathAlpha: 0.55
+  hoverBreathAlpha: 0.85
+  breathScale: 0.93
+  breathDuration: 1.1
+  hoverBreathDuration: 0.45
   swingEase: 11
   changeDuration: 0.25
   changeEase: 9

@@ -257,6 +257,10 @@ MonoBehaviour:
   hoverScale: 1.1
   hoverDuration: 0.1
   revealDuration: 0.25
+  pickPunchScale: 0.18
+  pickPunchDuration: 0.25
+  discardDuration: 0.25
+  discardScale: 0.85
 --- !u!1 &5967940865866788049
 GameObject:
   m_ObjectHideFlags: 0
@@ -602,12 +606,6 @@ PrefabInstance:
       propertyPath: m_IsActive
       value: 0
       objectReference: {fileID: 0}
-    - target: {fileID: 5874890615548671911, guid: 45d806d13d29eb04fa689ada54ef5c37,
-        type: 3}
-      propertyPath: m_Sprite
-      value: 
-      objectReference: {fileID: 21300000, guid: 12d003855df46ed44ad722ace9f80c8c,
-        type: 3}
     - target: {fileID: 6526376590808439455, guid: 45d806d13d29eb04fa689ada54ef5c37,
         type: 3}
       propertyPath: m_IsActive
@@ -656,17 +654,17 @@ PrefabInstance:
     - target: {fileID: 7800505562947144741, guid: 45d806d13d29eb04fa689ada54ef5c37,
         type: 3}
       propertyPath: m_LocalScale.x
-      value: 1.8
+      value: 1.98
       objectReference: {fileID: 0}
     - target: {fileID: 7800505562947144741, guid: 45d806d13d29eb04fa689ada54ef5c37,
         type: 3}
       propertyPath: m_LocalScale.y
-      value: 1.8
+      value: 1.98
       objectReference: {fileID: 0}
     - target: {fileID: 7800505562947144741, guid: 45d806d13d29eb04fa689ada54ef5c37,
         type: 3}
       propertyPath: m_LocalScale.z
-      value: 1.8
+      value: 1.98
       objectReference: {fileID: 0}
     - target: {fileID: 7800505562947144741, guid: 45d806d13d29eb04fa689ada54ef5c37,
         type: 3}
@@ -727,21 +725,6 @@ PrefabInstance:
         type: 3}
       propertyPath: m_LocalEulerAnglesHint.z
       value: 0
-      objectReference: {fileID: 0}
-    - target: {fileID: 9097528780538852016, guid: 45d806d13d29eb04fa689ada54ef5c37,
-        type: 3}
-      propertyPath: m_LocalScale.x
-      value: 4
-      objectReference: {fileID: 0}
-    - target: {fileID: 9097528780538852016, guid: 45d806d13d29eb04fa689ada54ef5c37,
-        type: 3}
-      propertyPath: m_LocalScale.y
-      value: 4
-      objectReference: {fileID: 0}
-    - target: {fileID: 9097528780538852016, guid: 45d806d13d29eb04fa689ada54ef5c37,
-        type: 3}
-      propertyPath: m_LocalScale.z
-      value: 4
       objectReference: {fileID: 0}
     - target: {fileID: 9180296373186178506, guid: 45d806d13d29eb04fa689ada54ef5c37,
         type: 3}

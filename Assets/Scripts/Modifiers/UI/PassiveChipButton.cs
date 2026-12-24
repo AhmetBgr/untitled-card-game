@@ -10,20 +10,15 @@ using UnityEngine.UI;
 /// </summary>
 public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
 {
-    [SerializeField] private Image icon;
+    [Tooltip("Frame, icon and forged outline, shared with the board's passive indicator.")]
+    [SerializeField] private PassiveChipVisual visual;
     [SerializeField] private GameObject selectedFrame;
     [SerializeField] private GameObject lockedOverlay;
     [SerializeField] private UITooltipTrigger tooltip;
-    [Tooltip("Yellow outline shown while the chip holds a FORGED passive, like a forged minion's inline.")]
-    [SerializeField] private GameObject forgedInline;
 
     [Tooltip("The plate an empty slot wears. On the hero panel the empty slots are authored with this " +
-             "on and the default frame off; PlayUnlock slides it down to reveal the perk underneath.")]
+             "on, over the chip's own frame; PlayUnlock slides it down to reveal the perk underneath.")]
     [SerializeField] private RectTransform lockedFrame;
-
-    [Tooltip("The frame a filled slot wears. PlayUnlock switches it on, with the new perk's icon, just " +
-             "before the locked frame slides away -- so the slide is what reveals them.")]
-    [SerializeField] private GameObject defaultFrame;
 
     [Tooltip("Icon tint while the passive is not picked.")]
     [SerializeField] private Color unselectedTint = new Color(1f, 1f, 1f, 0.45f);
@@ -37,9 +32,7 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
 
     /// <summary>
     /// The plate, falling back to a child named "LockedFrame" when the reference was never assigned.
-    /// Chips exist as loose scene copies as well as prefab instances -- the rewards loadout's passive
-    /// row is three plain GameObjects -- so wiring the prefab does not reach every chip, and an
-    /// unwired one would make the unlock a silent no-op.
+    /// An unwired chip would otherwise make the unlock a silent no-op.
     /// </summary>
     private RectTransform Plate
     {
@@ -50,19 +43,8 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
         }
     }
 
-    /// <summary>The default frame, with the same name fallback as <see cref="Plate"/>.</summary>
-    private GameObject DefaultFrame
-    {
-        get
-        {
-            if (defaultFrame == null)
-            {
-                var found = transform.Find("DefaultFrame");
-                if (found != null) defaultFrame = found.gameObject;
-            }
-            return defaultFrame;
-        }
-    }
+    /// <summary>The chip's frame rect, for lining it up with the board's indicator.</summary>
+    public RectTransform Frame => visual != null ? visual.Frame : (RectTransform)transform;
 
     public HeroPassiveSO Passive { get; private set; }
     public bool IsLocked { get; private set; }
@@ -74,9 +56,9 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
     {
         Passive = passive;
 
-        if (icon != null) icon.sprite = passive.icon;
+        ShowVisual(passive);
+        if (Plate != null) Plate.gameObject.SetActive(false);
         if (tooltip != null) tooltip.Message = TooltipFor(passive);
-        ShowForgedInline(passive);
 
         SetState(locked: false, selected: false);
     }
@@ -89,24 +71,28 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
     {
         Passive = passive;
 
-        if (icon != null)
-        {
-            icon.gameObject.SetActive(passive != null && passive.icon != null);
-            if (passive != null) icon.sprite = passive.icon;
-            icon.color = Color.white;
-        }
+        ShowVisual(passive);
+        if (visual != null) visual.SetIconTint(Color.white);
         if (tooltip != null)
         {
             tooltip.Message = passive != null ? TooltipFor(passive) : null;
             tooltip.enabled = passive != null;
         }
         if (lockedOverlay != null) lockedOverlay.SetActive(false);
-        ShowForgedInline(passive);
+    }
+
+    private void ShowVisual(HeroPassiveSO passive)
+    {
+        if (visual == null) return;
+
+        bool forged = passive != null && passive.isForged;
+        visual.SetIcon(passive != null ? passive.icon : null);
+        visual.SetOutline(forged, forged);
     }
 
     /// <summary>
-    /// Shows a hero-panel slot: a slot holding a passive is UNLOCKED -- default frame on, its icon on,
-    /// locked frame off -- and an empty slot is LOCKED -- locked frame on, default frame off. The hero
+    /// Shows a hero-panel slot: a slot holding a passive is UNLOCKED -- its icon on, locked
+    /// frame off -- and an empty slot is LOCKED -- locked frame on, over the chip's own frame. The hero
     /// panel's slots are authored in one state or the other, so this is what makes a slot match what it
     /// holds whenever the panel is drawn, rather than only after the unlock animation has run on it.
     /// </summary>
@@ -120,14 +106,8 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
             plate.DOKill();
             plate.gameObject.SetActive(!unlocked);
         }
-        if (DefaultFrame != null) DefaultFrame.SetActive(unlocked);
 
         ShowPassive(passive);
-    }
-
-    private void ShowForgedInline(HeroPassiveSO passive)
-    {
-        if (forgedInline != null) forgedInline.SetActive(passive != null && passive.isForged);
     }
 
     /// <summary>
@@ -148,7 +128,7 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
         bool on = locked || selected;
         if (selectedFrame != null) selectedFrame.SetActive(on);
         if (lockedOverlay != null) lockedOverlay.SetActive(locked);
-        if (icon != null) icon.color = on ? Color.white : unselectedTint;
+        if (visual != null) visual.SetIconTint(on ? Color.white : unselectedTint);
     }
 
     /// <summary>
@@ -157,16 +137,12 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
     /// CardTextFormatter, so keywords, numbers and _italics_ read the same on both surfaces. The
     /// name stays as a heading because the chip itself carries no label.
     /// </summary>
-    private static string TooltipFor(HeroPassiveSO passive)
-    {
-        string body = CardTextFormatter.Format(passive.description, HighlightConfig);
-        return string.IsNullOrEmpty(body) ? passive.passiveName : $"<b>{passive.passiveName}</b>\n{body}";
-    }
+    private static string TooltipFor(HeroPassiveSO passive) =>
+        PassiveTooltip.Format(passive.passiveName, passive.description, HighlightConfig);
 
     /// <summary>
-    /// A locked slot taking its new perk. Just before anything moves, the default frame is switched on
-    /// and the perk's icon is set -- both underneath the locked frame, which is raised over them for
-    /// the duration so neither shows early. Then the locked frame slides down, uncovering the perk,
+    /// A locked slot taking its new perk. Just before anything moves, the perk's icon is set
+    /// underneath the locked frame, which is raised over it for the duration so it does not show early. Then the locked frame slides down, uncovering the perk,
     /// and scales down to nothing.
     ///
     /// Once it has slid away the locked frame is switched off and put back where it was authored, so
@@ -184,7 +160,6 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
             Debug.LogWarning($"PassiveChipButton '{name}': nothing to unlock -- no lockedFrame assigned " +
                              "and no child named LockedFrame.", this);
             ShowPassive(passive);
-            if (DefaultFrame != null) DefaultFrame.SetActive(true);
             return null;
         }
 
@@ -199,11 +174,12 @@ public class PassiveChipButton : MonoBehaviour, IPointerClickHandler
         plate.SetAsLastSibling();
 
         // Just before the slide: what it is going to uncover.
-        if (DefaultFrame != null) DefaultFrame.SetActive(true);
         ShowPassive(passive);
 
         var seq = DOTween.Sequence();
-        seq.Append(plate.DOAnchorPosY(home.y - slideDistance, slideDuration).SetEase(Ease.OutQuad));
+        // The distance is in the panel's units, and panels size a chip by scaling its root.
+        float slide = slideDistance / Mathf.Max(0.01f, transform.localScale.y);
+        seq.Append(plate.DOAnchorPosY(home.y - slide, slideDuration).SetEase(Ease.OutQuad));
         seq.Append(plate.DOScale(Vector3.zero, shrinkDuration).SetEase(Ease.InQuad));
 
         seq.OnComplete(() =>

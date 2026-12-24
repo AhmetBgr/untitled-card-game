@@ -41,9 +41,13 @@ public class GauntletConfigSO : ScriptableObject
         [FormerlySerializedAs("enemyBlessings")]
         [Min(0)] public int enemyBonuses = 0;
 
-        [Tooltip("Coins for winning this battle, on top of the coins its kills are worth. Raise it battle " +
-                 "by battle so each match pays more than the last.")]
-        [Min(0)] public int winCoins = 10;
+        [Tooltip("Fewest coins winning this battle pays, before the score bonus (Coins section). The amount is " +
+                 "rolled between this and Max Coins; the player only ever sees the total.")]
+        [FormerlySerializedAs("winCoins")]
+        [EvenCoins] public int minCoins = 12;
+
+        [Tooltip("Most coins winning this battle pays, before the score bonus.")]
+        [EvenCoins] public int maxCoins = 24;
     }
 
     [Header("Draft")]
@@ -99,12 +103,15 @@ public class GauntletConfigSO : ScriptableObject
     [Min(1)] public int battleCardPicks = 2;
 
     [Header("Coins")]
-    [Tooltip("Coins per point of mana of every enemy minion killed in a won battle: a 3-mana minion is " +
-             "worth 3 coins at 1. Added to the encounter's Win Coins.")]
-    [Min(0)] public int coinsPerKilledMana = 1;
+    [Tooltip("Bonus coins for the battle's score, on top of the encounter's random Min-Max Coins: this many " +
+             "for every 100 points. At 4 a score of 250 adds 10. 0 = no bonus.")]
+    [Min(0f)] public float coinsPer100Score = 4f;
+
+    [Tooltip("The most the score bonus can add. 0 = no limit.")]
+    [Min(0)] public int maxScoreCoins = 0;
 
     [Tooltip("Coins the run starts with.")]
-    [Min(0)] public int startingCoins = 0;
+    [EvenCoins] public int startingCoins = 0;
 
     [Header("Shop")]
     [Tooltip("Battles that must be won before the shop tab opens. 3 = it opens after the third fight.")]
@@ -123,12 +130,17 @@ public class GauntletConfigSO : ScriptableObject
     [Range(0f, 1f)] public float shopSaleDiscount = 0.5f;
 
     [Tooltip("A card costs this much, plus Card Price Per Mana for each point of its mana cost.")]
-    [Min(0)] public int cardPriceBase = 10;
-    [Min(0)] public int cardPricePerMana = 4;
+    [EvenCoins] public int cardPriceBase = 10;
+    [EvenCoins] public int cardPricePerMana = 4;
 
     [Tooltip("What the shop can stock: its bonuses with their prices, weights and limits, and the card pools " +
              "it draws from. Empty = no bonuses, and cards from the whole game.")]
     public ShopPoolSO shopPool;
+
+    [Header("Loot Tomb")]
+    [Tooltip("What the tomb a won battle leaves on the Result tab can hold, at what odds, and what looting " +
+             "it costs. Empty = no tomb.")]
+    public TombPoolSO tombPool;
 
     /// <summary>
     /// Every coin amount in the game is even: payouts, prices, the starting purse. Rounds an odd
@@ -156,7 +168,11 @@ public class GauntletConfigSO : ScriptableObject
         cardPricePerMana = EvenCoins(cardPricePerMana);
         if (encounters != null)
             foreach (var e in encounters)
-                if (e != null) e.winCoins = EvenCoins(e.winCoins);
+                if (e != null)
+                {
+                    e.minCoins = EvenCoins(e.minCoins);
+                    e.maxCoins = Mathf.Max(e.minCoins, EvenCoins(e.maxCoins));
+                }
 
         WarnMisplaced(randomBonusPool, nameof(randomBonusPool), b => b.ForPlayer, "the player can't hold it");
         WarnMisplaced(finalBonusPool, nameof(finalBonusPool), b => b.ForPlayer, "the player can't hold it");
@@ -190,10 +206,10 @@ public class GauntletConfigSO : ScriptableObject
     [Tooltip("Fought in order. Clearing the last one wins the run.")]
     public List<Encounter> encounters = new List<Encounter>
     {
-        new Encounter { label = "Battle 1", enemyHealthMultiplier = 0.33f, enemyDeckSize = 10, enemyBonuses = 0, winCoins = 10 },
-        new Encounter { label = "Battle 2", enemyHealthMultiplier = 0.5f, enemyDeckSize = 10, enemyBonuses = 1, winCoins = 16 },
-        new Encounter { label = "Battle 3", enemyHealthMultiplier = 0.75f, enemyDeckSize = 10, enemyBonuses = 2, winCoins = 20 },
-        new Encounter { label = "Final Battle", enemyHealthMultiplier = 1f, enemyDeckSize = 10, enemyBonuses = 3, winCoins = 26 },
+        new Encounter { label = "Battle 1", enemyHealthMultiplier = 0.33f, enemyDeckSize = 10, enemyBonuses = 0, minCoins = 12, maxCoins = 24 },
+        new Encounter { label = "Battle 2", enemyHealthMultiplier = 0.5f, enemyDeckSize = 10, enemyBonuses = 1, minCoins = 18, maxCoins = 30 },
+        new Encounter { label = "Battle 3", enemyHealthMultiplier = 0.75f, enemyDeckSize = 10, enemyBonuses = 2, minCoins = 22, maxCoins = 34 },
+        new Encounter { label = "Final Battle", enemyHealthMultiplier = 1f, enemyDeckSize = 10, enemyBonuses = 3, minCoins = 28, maxCoins = 40 },
     };
 
     [Tooltip("When on, an enemy never uses the same hero the player picked (if another hero exists).")]
@@ -237,6 +253,9 @@ public class GauntletConfigSO : ScriptableObject
                 if (bonus != null && bonus.name == assetName) return bonus;
         if (shopPool != null && shopPool.bonuses != null)
             foreach (var entry in shopPool.bonuses)
+                if (entry?.bonus != null && entry.bonus.name == assetName) return entry.bonus;
+        if (tombPool != null && tombPool.bonuses != null)
+            foreach (var entry in tombPool.bonuses)
                 if (entry?.bonus != null && entry.bonus.name == assetName) return entry.bonus;
         return BonusSO.Find(assetName);
     }

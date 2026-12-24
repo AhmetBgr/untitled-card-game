@@ -104,6 +104,9 @@ public class CardSelectionPanel : MonoBehaviour
     /// <summary>One click takes one card: a second, on the option beside it, is not a second pick.</summary>
     private bool _taken;
 
+    /// <summary>A card was clicked and is playing out before the choice resolves.</summary>
+    public bool Taken => _taken;
+
     /// <summary>
     /// Where this request's card should fly, handed over by whoever opened it. Cleared by every
     /// <see cref="Open"/>, so a target that belonged to a reward pick can never be reused by an

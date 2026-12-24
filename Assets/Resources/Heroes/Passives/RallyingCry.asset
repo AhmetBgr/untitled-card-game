@@ -17,7 +17,7 @@ MonoBehaviour:
     for 2.
   isForged: 0
   forgedVersion: {fileID: 11400000, guid: 9087a629afb35e846a7e1c8af0e78483, type: 2}
-  icon: {fileID: 21300000, guid: 004d677afebef4a49bb64883322a2a7a, type: 3}
+  icon: {fileID: 21300000, guid: c47aa313f26e4f04ba640120ae43eaba, type: 3}
   showIndicator: 1
   indicatorType: 1
   counterSource: 0
