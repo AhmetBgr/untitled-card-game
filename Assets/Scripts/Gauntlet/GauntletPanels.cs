@@ -154,14 +154,7 @@ public static class GauntletPlayerBonuses
         stacks.Clear();
         if (!GauntletRun.IsActive) return;
 
-        foreach (var milestone in GauntletRun.Milestones)
-            if (milestone.Claimed) Count(milestone.Bonus);
-
-        // Bonuses bought in the shop last just as long.
-        foreach (var bonus in GauntletRun.ShopBonuses) Count(bonus);
-
-        // So do the ones picked on level-ups.
-        foreach (var bonus in GauntletRun.HeldLevelBonuses) Count(bonus);
+        foreach (var bonus in GauntletRun.PlayerBonuses()) Count(bonus);
 
         void Count(BonusSO bonus)
         {
@@ -181,7 +174,8 @@ public static class GauntletPlayerBonuses
     /// Fills <paramref name="list"/> with one collapsed icon per lasting bonus, scattered over its area
     /// (<see cref="BonusIcon.Fill"/>). Returns how many icons are showing.
     /// </summary>
-    public static int Fill(RectTransform list, BonusIcon prefab, List<BonusIcon> icons)
+    /// <param name="withBroken">Also lists the ones whose gem broke this run, as broken gems.</param>
+    public static int Fill(RectTransform list, BonusIcon prefab, List<BonusIcon> icons, bool withBroken = false)
     {
         var listed = new List<BonusSO>();
         var stacks = new List<int>();
@@ -190,7 +184,8 @@ public static class GauntletPlayerBonuses
         var held = new List<BonusSO>();
         for (int i = 0; i < listed.Count; i++)
             for (int n = 0; n < stacks[i]; n++) held.Add(listed[i]);
-        return BonusIcon.Fill(list, prefab, icons, held, SelectionSide.Player);
+        return BonusIcon.Fill(list, prefab, icons, held, SelectionSide.Player,
+            withBroken && GauntletRun.IsActive ? GauntletRun.BrokenBonuses() : null);
     }
 }
 

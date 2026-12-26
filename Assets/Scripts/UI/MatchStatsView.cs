@@ -167,6 +167,17 @@ public class MatchStatsView : MonoBehaviour
     // True while the panel is still counting itself up, i.e. while there is something worth skipping.
     public bool IsRevealing => revealStats != null;
 
+    /// <summary>
+    /// Stops the count-up where it is, or lets it carry on: held while something else has the panel (the
+    /// soul gems breaking), so the tally plays once the player can see it.
+    /// </summary>
+    public void HoldReveal(bool hold)
+    {
+        if (revealSequence == null) return;
+        if (hold) revealSequence.Pause();
+        else revealSequence.Play();
+    }
+
     // Fast-forwards straight to the finished panel: every row opaque, the final score and rank, and the
     // high-score line. Score and rank still punch if the jump changed them. No-op once the reveal is done.
     public void SkipReveal()

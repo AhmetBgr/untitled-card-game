@@ -1,0 +1,35 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d4fd77fda82410c4dae7ef9a5f4a0f14, type: 3}
+  m_Name: Gem_Break
+  m_EditorClassIdentifier: Assembly-CSharp::SoundEffect
+  clips:
+  - {fileID: 8300000, guid: eccb764938a5cb04f874cc25f148cab9, type: 3}
+  - {fileID: 8300000, guid: 28d608ca3eb337a47b5db866a62f2008, type: 3}
+  - {fileID: 8300000, guid: 440c8dbc4b25fbc43a2191c9f18b0a31, type: 3}
+  bus: 1
+  playOrder: 1
+  volume: 0.4
+  useRandomVolume: 0
+  volumeRandom: {x: 0.9, y: 1}
+  pitch: 1
+  useRandomPitch: 1
+  pitchRandom: {x: 0.95, y: 1.08}
+  loop: 0
+  delay: 0
+  fadeOut: 0
+  fadeOutDuration: 0.08
+  spatialBlend: 0
+  priority: 150
+  minRetriggerInterval: 0.04
+  maxConcurrent: 3
+  stackVolumeFalloff: 0.75

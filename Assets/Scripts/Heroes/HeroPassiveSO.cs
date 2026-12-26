@@ -63,6 +63,18 @@ public abstract class HeroPassiveSO : ScriptableObject
     public virtual int ExtraStartingCards => 0;
 
     /// <summary>
+    /// Percentage points off the chance that each of the player's soul gems breaks as a battle is won
+    /// (<see cref="GauntletRun"/>, GauntletConfigSO.gemBreakChance).
+    /// </summary>
+    public virtual int GemBreakReduction => 0;
+
+    /// <summary>
+    /// Only means something to the player of a Gauntlet run, so no enemy rolls it and the custom-game
+    /// picker doesn't offer it.
+    /// </summary>
+    public virtual bool GauntletPlayerOnly => false;
+
+    /// <summary>
     /// Standing modifier this passive stamps on its OWN hero, applied once when the hero is registered
     /// (HeroPassiveSystem.Register), before the first turn. The counterpart to ApplyAuraOnSummon, which
     /// stamps OTHER minions: this one is for a passive whose cost or bonus is a permanent change to the

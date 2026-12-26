@@ -19,8 +19,7 @@ public enum TombLoot
 /// <summary>
 /// The tomb on the Result tab of a won battle (<see cref="LootTombButton"/>): for
 /// <see cref="TombPoolSO.cost"/> coins it gives up one random bonus, perk, perk upgrade or card, or
-/// turns out to be empty. What is found is shown on the pick screen, to be taken (<see cref="TakeTombFind"/>)
-/// or skipped (<see cref="SkipTombFind"/>); the coins are spent either way.
+/// turns out to be empty. What is found is shown on the pick screen, to be taken (<see cref="TakeTombFind"/>).
 ///
 /// Each won battle leaves <see cref="TombPoolSO.tombsPerBattle"/> tombs, looted one after the other; the
 /// properties here speak of the last one looted. The find is decided as the coins are paid and kept with the
@@ -49,18 +48,12 @@ public static partial class GauntletRun
         }
     }
 
-    /// <summary>Something was found and is neither taken nor skipped yet. A pick like any other (<see cref="PickOpen"/>).</summary>
+    /// <summary>Something was found and is not taken yet. A pick like any other (<see cref="PickOpen"/>).</summary>
     public static bool TombFindPending => TombLooted && _results.tombPending;
-
-    /// <summary>The find was left behind.</summary>
-    public static bool TombSkipped => TombLooted && _results.tombSkipped;
 
     /// <summary>What the looted tomb held; meaningful only while <see cref="TombLooted"/>.</summary>
     public static TombLoot LastTombLoot =>
         TombLooted && System.Enum.TryParse(_results.tombLoot, out TombLoot loot) ? loot : TombLoot.Empty;
-
-    /// <summary>What taking the find did: the bonus's line ("+3 Max Health") or the perk's name.</summary>
-    public static string LastTombSubject => TombLooted ? _results.tombSubject ?? string.Empty : string.Empty;
 
     /// <summary>The bonus found, or null. One that gives a card comes with the card (<see cref="TombCard"/>).</summary>
     public static BonusSO TombBonus => TombLooted ? Config.FindBonus(_results.tombBonus) : null;
@@ -92,15 +85,14 @@ public static partial class GauntletRun
 
     /// <summary>
     /// Spends the coins and decides what the tomb holds. Anything but an empty one is then pending
-    /// (<see cref="TombFindPending"/>) until it is taken or skipped.
+    /// (<see cref="TombFindPending"/>) until it is taken.
     /// </summary>
     public static bool LootTomb()
     {
         if (!CanLootTomb) return false;
 
         // The last find's traces, so nothing of it shows through this one.
-        _results.tombBonus = _results.tombPerk = _results.tombCard = _results.tombSubject = null;
-        _results.tombSkipped = false;
+        _results.tombBonus = _results.tombPerk = _results.tombCard = null;
 
         var loot = RollTombLoot(out var bonuses, out var perks);
         switch (loot)
@@ -144,22 +136,16 @@ public static partial class GauntletRun
     {
         if (!TombFindPending) return false;
 
-        string did = null;
         switch (LastTombLoot)
         {
             case TombLoot.Bonus:
                 var bonus = TombBonus;
                 var card = TombCard;
-                if (card != null)
-                {
-                    _deck.Add(card);
-                    did = $"{card.cardName} {(bonus != null && bonus.effect == BonusEffect.DuplicateCard ? "duplicated" : "added to your deck")}";
-                }
+                if (card != null) _deck.Add(card);
                 else if (bonus != null)
                 {
                     _shopBonuses.Add(bonus);
-                    did = ApplyInstantBonus(bonus);
-                    if (string.IsNullOrEmpty(did)) did = BonusName(bonus);
+                    ApplyInstantBonus(bonus, ShopGem(_shopBonuses.Count - 1));
                 }
                 break;
 
@@ -167,35 +153,20 @@ public static partial class GauntletRun
             case TombLoot.Perk:
                 var perk = TombPerk;
                 if (PlayerPerkPool().Contains(perk)) _playerExtraPassives.Add(perk);
-                did = perk != null ? perk.passiveName : null;
                 break;
 
             case TombLoot.PerkUpgrade:
                 var upgrade = TombPerk;
                 if (upgrade != null) ApplyPerkUpgrade(upgrade);
-                did = upgrade != null ? upgrade.passiveName : null;
                 break;
 
             case TombLoot.Card:
                 var found = TombCard;
                 if (found != null) _deck.Add(found);
-                did = found != null ? found.cardName : null;
                 break;
         }
 
-        _results.tombSubject = did;
         _results.tombPending = false;
-        Persist();
-        return true;
-    }
-
-    /// <summary>Leaves the find behind. The coins stay spent.</summary>
-    public static bool SkipTombFind()
-    {
-        if (!TombFindPending) return false;
-
-        _results.tombPending = false;
-        _results.tombSkipped = true;
         Persist();
         return true;
     }

@@ -163,10 +163,14 @@ public class BattleRewardsPanel : MonoBehaviour
     [SerializeField] private string perkUpgradedLabel = "{0} upgraded";
 
     [Header("Tomb")]
-    [Tooltip("Leaves a looted tomb's find behind. On the pick tab, shown only while a find is up.")]
-    [SerializeField] private Button tombSkipButton;
+    [Tooltip("Takes a looted tomb's find on a click anywhere. On the pick tab, up only while a find is.")]
+    [SerializeField] private TombFindProceed tombProceed;
     [Tooltip("Prompt over a looted tomb's find. {0} is its name.")]
     [SerializeField] private string tombFindPrompt = "You found: {0}";
+    [Tooltip("The option rows a find can show in. They sit higher for a find, to make room for the well under it, " +
+             "and where they are authored for every other pick.")]
+    [SerializeField] private RectTransform[] tombFindRows;
+    [SerializeField] private float tombFindLift = 100f;
 
     [Header("Timing")]
     [SerializeField] private float scaleInDuration = 0.4f;
@@ -258,7 +262,6 @@ public class BattleRewardsPanel : MonoBehaviour
     void Start()
     {
         if (proceedButton != null) proceedButton.onClick.AddListener(OnProceed);
-        if (tombSkipButton != null) tombSkipButton.onClick.AddListener(SkipTombFind);
     }
 
     /// <summary>
@@ -650,6 +653,20 @@ public class BattleRewardsPanel : MonoBehaviour
         RevealRow(row, at - Time.time);
     }
 
+    /// <summary>
+    /// Pops the rows listed so far in again, <paramref name="delay"/> from now: their first pop was timed
+    /// for the panel's entrance, which the soul gems breaking held up.
+    /// </summary>
+    public void ReplayRowReveal(float delay)
+    {
+        _nextRowRevealTime = Time.time + delay + scaleInDuration;
+        foreach (var row in _rows)
+        {
+            row.button.transform.DOKill();
+            RevealNextRow(row);
+        }
+    }
+
     /// <summary>Rows only invite a click while what they give can be taken right now.</summary>
     private void RefreshRows()
     {
@@ -877,8 +894,9 @@ public class BattleRewardsPanel : MonoBehaviour
     /// </summary>
     private void ShowPickScreen()
     {
-        // Only a tomb's find can be skipped; it puts the button back up itself.
-        if (tombSkipButton != null) tombSkipButton.gameObject.SetActive(false);
+        // Only a tomb's find is taken by a click anywhere; it puts the prompt back up itself.
+        if (tombProceed != null) tombProceed.Hide();
+        LiftFindRows(false);
 
         var tabs = PickTabs;
         if (tabs != null)
@@ -1234,7 +1252,7 @@ public class BattleRewardsPanel : MonoBehaviour
     // ---------------------------------------------------------------- Tomb
 
     /// <summary>
-    /// Puts what the looted tomb held on the pick screen, on its own, with a button to skip it -- or, when it
+    /// Puts what the looted tomb held on the pick screen, on its own, to be taken by a click on it or anywhere else -- or, when it
     /// is already up behind another tab, brings that tab back. It runs as a perk pick with no row of its
     /// own, so the rows and Proceed wait for it like for any other.
     /// </summary>
@@ -1252,6 +1270,7 @@ public class BattleRewardsPanel : MonoBehaviour
         _pickingPerk = true;
         if (perkPanel == null) perkPanel = PerkSelectionPanel.Resolve();
         ShowPickScreen();
+        LiftFindRows(true);
 
         var perk = GauntletRun.TombPerk;
         var card = GauntletRun.TombCard;
@@ -1290,7 +1309,30 @@ public class BattleRewardsPanel : MonoBehaviour
             }
             else if (card != null) CardSelectionPanel.Resolve()?.SetDeckTarget(loadout.DeckAnchor);
         }
-        if (tombSkipButton != null) tombSkipButton.gameObject.SetActive(true);
+        if (tombProceed != null) tombProceed.Show(ProceedWithTombFind);
+    }
+
+    private bool _findRowsLifted;
+
+    /// <summary>Stays lifted as the find's screen fades out; the next pick puts the rows back (<see cref="ShowPickScreen"/>).</summary>
+    private void LiftFindRows(bool lifted)
+    {
+        if (_findRowsLifted == lifted || tombFindRows == null) return;
+        _findRowsLifted = lifted;
+        foreach (var row in tombFindRows)
+            if (row != null) row.anchoredPosition += new Vector2(0f, lifted ? tombFindLift : -tombFindLift);
+    }
+
+    /// <summary>The find's option on the pick screen while it is up, for the well to raise (<see cref="SoulWellStage"/>).</summary>
+    public Transform TombFindOption
+    {
+        get
+        {
+            if (!_pickingPerk || !GauntletRun.TombFindPending) return null;
+            return GauntletRun.TombCard != null
+                ? CardSelectionPanel.Resolve()?.FirstOption
+                : perkPanel != null ? perkPanel.FirstOption : null;
+        }
     }
 
     private void TakeTombFind()
@@ -1301,18 +1343,17 @@ public class BattleRewardsPanel : MonoBehaviour
         CloseTombFind();
     }
 
-    private void SkipTombFind()
+    /// <summary>A click anywhere but on the find: taken all the same, as if it had been clicked.</summary>
+    private void ProceedWithTombFind()
     {
-        // The find was just clicked and is on its way to the hero: too late to leave it.
-        bool taken = (perkPanel != null && perkPanel.Taken) || (cardPanel != null && cardPanel.Taken);
-        if (_leaving || taken || !GauntletRun.SkipTombFind()) return;
-
-        CardChoice.Instance.Cancel();
-        CloseTombFind();
+        if (_leaving || !_pickingPerk || !GauntletRun.TombFindPending) return;
+        if (GauntletRun.TombCard != null) CardSelectionPanel.Resolve()?.PickFirst();
+        else if (perkPanel != null) perkPanel.PickFirst();
     }
 
     private void CloseTombFind()
     {
+        if (tombProceed != null) tombProceed.Hide();
         if (perkPanel != null) perkPanel.Close();
         _pickingPerk = false;
         ReturnToPanel();

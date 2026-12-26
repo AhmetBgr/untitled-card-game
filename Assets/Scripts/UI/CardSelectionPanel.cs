@@ -101,6 +101,9 @@ public class CardSelectionPanel : MonoBehaviour
 
     private readonly List<GameObject> _spawned = new List<GameObject>();
 
+    /// <summary>The first card on offer; null with none up.</summary>
+    public Transform FirstOption => _spawned.Count > 0 ? _spawned[0].transform : null;
+
     /// <summary>One click takes one card: a second, on the option beside it, is not a second pick.</summary>
     private bool _taken;
 
@@ -311,6 +314,13 @@ public class CardSelectionPanel : MonoBehaviour
     /// <see cref="deckTarget"/>.
     /// </summary>
     public void SetDeckTarget(RectTransform target) => _deckTargetOverride = target;
+
+    /// <summary>Takes the first option, as a click on it would.</summary>
+    public void PickFirst()
+    {
+        var options = CardChoice.Instance.ActiveOptions;
+        if (options.Count > 0 && _spawned.Count > 0) Pick(options[0], _spawned[0]);
+    }
 
     /// <summary>
     /// Takes a card: the choice is held open for <see cref="closeDelay"/> while the card is seen going

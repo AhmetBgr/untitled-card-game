@@ -190,6 +190,9 @@ public class GauntletConfigSO : ScriptableObject
 #endif
 
     [Header("Between battles")]
+    [Tooltip("Chance (percent) that each lasting bonus the player holds breaks as a battle is won, taking what it gave with it.")]
+    [Range(0, 100)] public int gemBreakChance = 50;
+
     [Tooltip("Flat health restored to the player's hero after a won battle. 0 = no healing. Never above max health.")]
     [Min(0)] public int healAfterWin = 0;
 

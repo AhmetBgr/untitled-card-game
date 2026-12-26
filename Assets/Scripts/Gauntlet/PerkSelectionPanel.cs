@@ -236,6 +236,17 @@ public class PerkSelectionPanel : MonoBehaviour
             if (sibling != panel && sibling.TryGetComponent(out PerkSelectionPanel other)) other.PutAwayIfIdle();
     }
 
+    /// <summary>The first option on offer, perk or bonus; null with none up.</summary>
+    public Transform FirstOption => _options.Count > 0 ? _options[0].transform
+        : _bonusOptions.Count > 0 ? _bonusOptions[0].transform : null;
+
+    /// <summary>Takes the first option, as a click on it would.</summary>
+    public void PickFirst()
+    {
+        if (_options.Count > 0) Pick(_options[0].Perk);
+        else if (_bonusOptions.Count > 0) PickBonus(_bonusOptions[0].Bonus);
+    }
+
     /// <summary>Shown as a choice: whatever selection panel was left on beside it goes away first.</summary>
     private void ShowAsChoice()
     {

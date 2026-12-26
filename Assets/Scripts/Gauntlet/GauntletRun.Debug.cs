@@ -260,6 +260,9 @@ public static partial class GauntletRun
 
     private static void ResetLevel(LevelState level)
     {
+        string gem = LevelGem(_levels.IndexOf(level));
+        _brokenGems.Remove(gem);
+        _gemPerks.Remove(gem);
         level.Claimed = false;
         level.TakenBonus = null;
         level.TakenPerk = null;
@@ -394,7 +397,7 @@ public static partial class GauntletRun
             _shopPicksOwed.Add(_shopBonuses.Count - 1);
             return bonus.DisplayName + " (pick owed on the rewards list)";
         }
-        return ApplyInstantBonus(bonus);
+        return ApplyInstantBonus(bonus, ShopGem(_shopBonuses.Count - 1));
     }
 
     private static T Load<T>(string path) where T : UnityEngine.Object =>

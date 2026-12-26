@@ -66,6 +66,7 @@ public static class GameAudioBinder
         CardChoice.Opened += OnCardChoiceOpened;
         CardChoice.Closed += OnCardChoiceClosed;
         PopupManager.GameOver += OnGameOver;
+        GemBreakStage.GemBroke += OnGemBroke;
     }
 
     // ---------------------------------------------------------------------------------------------
@@ -333,6 +334,8 @@ public static class GameAudioBinder
         Play(GameSound.CardChoiceOpen);
 
     private static void OnCardChoiceClosed() => Play(GameSound.CardChoiceClose);
+
+    private static void OnGemBroke() => Play(GameSound.GemBreak);
 
     private static void OnGameOver(bool won) => Play(won ? GameSound.Victory : GameSound.Defeat);
 

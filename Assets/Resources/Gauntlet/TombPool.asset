@@ -62,3 +62,5 @@ MonoBehaviour:
     weight: 10
   - perk: {fileID: 11400000, guid: 8da47f2c25e991942b3673d09f614389, type: 2}
     weight: 10
+  - perk: {fileID: 11400000, guid: 7b54d06b33ab27547bbe773960bb61b7, type: 2}
+    weight: 10

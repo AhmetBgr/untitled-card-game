@@ -155,6 +155,9 @@ public enum GameSound
     Victory = 80,
     Defeat = 81,
 
+    /// <summary>A soul gem (a lasting bonus) shattering after a won battle.</summary>
+    GemBreak = 82,
+
     // Interface
     UIHover = 100,
     UIClick = 101,

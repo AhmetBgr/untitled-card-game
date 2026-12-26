@@ -233,20 +233,6 @@ public static partial class GauntletRun
     /// <summary>Cards the player's Bigger Hand bonuses add to its starting hand.</summary>
     private static int _playerExtraStartingCards;
 
-    /// <summary>
-    /// Every bonus the player holds for good: the claimed milestones' and the shop's. Effects that act each
-    /// battle (Starting Mana, Stronger Minions) are read from here rather than kept in fields of their own.
-    /// </summary>
-    private static IEnumerable<BonusSO> PlayerBonuses()
-    {
-        foreach (var milestone in _milestones)
-            if (milestone.Claimed && milestone.Bonus != null) yield return milestone.Bonus;
-        foreach (var bonus in _shopBonuses)
-            if (bonus != null) yield return bonus;
-        foreach (var bonus in LevelBonuses())
-            yield return bonus;
-    }
-
     /// <summary>The bonuses a side holds this battle.</summary>
     private static IEnumerable<BonusSO> BonusesOf(SelectionSide side) =>
         side == SelectionSide.Player ? PlayerBonuses() : _enemyBonuses;
@@ -490,6 +476,7 @@ public static partial class GauntletRun
         _shopItems = null;
         _shopBonuses.Clear();
         _shopPicksOwed.Clear();
+        ResetGems();
         ActiveShopPick = -1;
         _scorePending = false;
         _snapshot = null;
@@ -633,6 +620,13 @@ public static partial class GauntletRun
             return RunRandom.Derive(_seed, EncounterIndex, 0x5745);
         }
     }
+
+    /// <summary>
+    /// Seed for how a bonus looks (<see cref="BonusGem"/>): differs from run to run, fixed within one.
+    /// Derived, so it never moves the run's own random stream.
+    /// </summary>
+    public static int BonusLookSeed(BonusSO bonus) =>
+        RunRandom.Derive(_seed, BonusIcon.StableHash(bonus.name), 0x4745);
 
     /// <summary>
     /// Remembers that a row of the end-of-match rewards was taken, and what it then read, so a resume
@@ -856,7 +850,7 @@ public static partial class GauntletRun
                 break;
 
             default:
-                LastRewardMessage = ApplyInstantBonus(bonus);
+                LastRewardMessage = ApplyInstantBonus(bonus, MilestoneGem(index));
                 break;
         }
         Persist();
@@ -868,14 +862,16 @@ public static partial class GauntletRun
     /// shop's alike. Returns what the bonus did, as it words it (empty if it has no line for that); null
     /// for any other bonus.
     /// </summary>
-    private static string ApplyInstantBonus(BonusSO bonus)
+    /// <param name="gem">The gem the bonus is held as, so breaking it can take a perk back.</param>
+    private static string ApplyInstantBonus(BonusSO bonus, string gem)
     {
         if (bonus == null) return null;
 
         switch (bonus.effect)
         {
             case BonusEffect.ForgePerk:
-                var forged = ForgeRandomPlayerPassive();
+                var forged = ForgeRandomPlayerPassive(out var plain);
+                if (forged != null) _gemPerks[gem] = plain;
                 return forged != null ? bonus.Acquired(forged.passiveName) : bonus.Unavailable;
 
             case BonusEffect.BonusHealth:
@@ -900,6 +896,7 @@ public static partial class GauntletRun
                 if (perks.Count == 0) return bonus.Unavailable;
                 var perk = perks[Rng.Range(0, perks.Count)];
                 _playerExtraPassives.Add(perk);
+                _gemPerks[gem] = perk;
                 return bonus.Acquired(perk.passiveName);
 
             // Rolled afresh as each battle starts (SummonStartingMinions), so there is no minion to name.
@@ -1184,7 +1181,7 @@ public static partial class GauntletRun
                     _shopPicksOwed.Add(_shopBonuses.Count - 1);
                     did = item.Name;
                 }
-                else did = ApplyInstantBonus(item.Bonus);
+                else did = ApplyInstantBonus(item.Bonus, ShopGem(_shopBonuses.Count - 1));
                 break;
 
             default:
@@ -1249,6 +1246,7 @@ public static partial class GauntletRun
         // The upgrade of a perk the hero has (a level-up can offer one) takes that perk's place instead
         // of a new slot.
         if (!ApplyPerkUpgrade(passive)) _playerExtraPassives.Add(passive);
+        RecordPickedPerk(passive);
         if (ActiveLevel >= 0 && ActiveLevel < _levels.Count && _levels[ActiveLevel].Reward == LevelRewardKind.PerkChoice)
             _levels[ActiveLevel].TakenPerk = passive;
         PendingPerkPick = false;
@@ -1371,9 +1369,13 @@ public static partial class GauntletRun
         return pool;
     }
 
-    /// <summary>Swaps a random forgeable passive of the player's hero (own or perk) for its forged version.</summary>
-    private static HeroPassiveSO ForgeRandomPlayerPassive()
+    /// <summary>
+    /// Swaps a random forgeable passive of the player's hero (own or perk) for its forged version, and
+    /// returns that; <paramref name="plain"/> is what it was before.
+    /// </summary>
+    private static HeroPassiveSO ForgeRandomPlayerPassive(out HeroPassiveSO plain)
     {
+        plain = null;
         var candidates = new List<(List<HeroPassiveSO> list, int index)>();
         foreach (var list in new[] { _playerOwnPassives, _playerExtraPassives })
             for (int i = 0; i < list.Count; i++)
@@ -1381,7 +1383,8 @@ public static partial class GauntletRun
         if (candidates.Count == 0) return null;
 
         var (target, at) = candidates[Rng.Range(0, candidates.Count)];
-        var forged = target[at].forgedVersion;
+        plain = target[at];
+        var forged = plain.forgedVersion;
         target[at] = forged;
         return forged;
     }
@@ -1616,7 +1619,7 @@ public static partial class GauntletRun
 
         foreach (var passive in HeroDatabase.Instance.AllPassives)
         {
-            if (passive == null || passive.isForged) continue;
+            if (passive == null || passive.isForged || passive.GauntletPlayerOnly) continue;
             if (_enemyOwnPassives.Exists(own => own == passive || own == passive.forgedVersion)) continue;
             pool.Add(passive);
         }
@@ -1879,12 +1882,16 @@ public static partial class GauntletRun
         // The next battle gets a freshly rolled enemy.
         ClearEnemy();
 
+        List<GemSave> gems = null;
+
         if (EncounterIndex >= Config.encounters.Count)
         {
             Outcome = RunOutcome.Won;
         }
         else
         {
+            // Before the heal, which works off the maximum health the hero is left with.
+            gems = BreakGems();
             HealSnapshot();
             GrantBattleReward();
         }
@@ -1892,7 +1899,7 @@ public static partial class GauntletRun
         // A new visit to the shop gets a new shelf.
         _shopItems = null;
 
-        RecordBattle(won: true, fought, baseXp, BattleCardsOwed, stats);
+        RecordBattle(won: true, fought, baseXp, BattleCardsOwed, stats, gems);
 
         // Coins are only worth paying while there is a shop left to spend them in.
         if (Outcome == RunOutcome.InProgress)
@@ -1910,7 +1917,8 @@ public static partial class GauntletRun
     /// ends -- the same moment, and the same object, the end-of-match panel then shows -- so the score
     /// that becomes XP is exactly the one on screen.
     /// </summary>
-    private static void RecordBattle(bool won, int encounterIndex, int baseXp, int battleCardsAtWin, MatchStats statsGiven = null)
+    private static void RecordBattle(bool won, int encounterIndex, int baseXp, int battleCardsAtWin, MatchStats statsGiven = null,
+        List<GemSave> gems = null)
     {
         var tracker = StatsTracker.Instance;
         var stats = statsGiven ?? (tracker != null ? CopyStats(tracker.BuildStats(won)) : null);
@@ -1937,6 +1945,7 @@ public static partial class GauntletRun
             baseXp = baseXp,
             battleCardsAtWin = battleCardsAtWin,
             stats = stats,
+            gems = gems ?? new List<GemSave>(),
         };
         Location = RunLocation.Results;
         Persist();
@@ -2214,6 +2223,7 @@ public static partial class GauntletRun
         data.activeShopPick = ActiveShopPick;
 
         WriteLevels(data);
+        WriteGems(data);
 
         data.battles.AddRange(_battles);
         return data;
@@ -2435,6 +2445,7 @@ public static partial class GauntletRun
         _currentBattleRestarts = data.currentBattleRestarts;
 
         ReadLevels(data, Required, Passive);
+        ReadGems(data, Passive);
 
         // The enemy the next battle is against, for the Draft preview and the fight.
         if (Outcome == RunOutcome.InProgress && Hero != null && CurrentEncounter != null)

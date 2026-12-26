@@ -21,6 +21,8 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
     [SerializeField] private TextMeshProUGUI nameText;
     [SerializeField] private TextMeshProUGUI descriptionText;
     [SerializeField] private Image icon;
+    [Tooltip("Optional: the soul gem behind a bonus's icon.")]
+    [SerializeField] private BonusGem gem;
     [Tooltip("Put the item's own icon (the bonus's) on the Icon image. Off keeps the image as the prefab " +
              "authored it: the Rest item (ShopRestItem) shows its own visual, not the Rest bonus's icon.")]
     [SerializeField] private bool iconFromItem = true;
@@ -101,6 +103,8 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
             icon.sprite = sprite;
             icon.color = bonus != null ? bonus.IconTint(Color.white) : Color.white;
         }
+
+        if (gem != null) gem.Show(item.Bonus);
 
         if (tooltip != null)
         {

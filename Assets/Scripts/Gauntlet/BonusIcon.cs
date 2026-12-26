@@ -14,15 +14,22 @@ using UnityEngine.UI;
 public class BonusIcon : MonoBehaviour
 {
     [SerializeField] private Image icon;
+    [Tooltip("The soul gem behind the icon.")]
+    [SerializeField] private BonusGem gem;
     [SerializeField] private UITooltipTrigger tooltip;
     [Tooltip("{0} is the name, {1} what it does.")]
     [SerializeField] private string tooltipFormat = "<color=#FFD36B>{0}</color>\n{1}";
+    [Tooltip("The tooltip once the gem has broken. {0} is what it read before.")]
+    [SerializeField] private string brokenTooltipFormat = "{0}\n<color=#E05555>Broken: no longer has any effect</color>";
+    [Tooltip("The icon's tint in a gem that is already broken (Hero Info).")]
+    [SerializeField] private Color brokenIconTint = new Color(0.55f, 0.55f, 0.6f, 0.6f);
     [Tooltip("Optional: how many times the bonus is held, shown only above one.")]
     [SerializeField] private TextMeshProUGUI stackText;
     [SerializeField] private string stackFormat = "x{0}";
 
     /// <param name="side">Whose bonus it is, for the wording that names something of that side's.</param>
-    public void Show(BonusSO bonus, int stacks, SelectionSide side)
+    /// <param name="broken">Its gem broke earlier in the run: shown lying in pieces, and said on the tooltip.</param>
+    public void Show(BonusSO bonus, int stacks, SelectionSide side, bool broken = false)
     {
         string name = GauntletRun.BonusName(bonus) + (stacks > 1 ? $" x{stacks}" : "");
         string description = GauntletRun.BonusDescription(bonus, side);
@@ -31,15 +38,44 @@ public class BonusIcon : MonoBehaviour
         {
             icon.sprite = bonus != null ? bonus.icon : null;
             icon.color = bonus != null ? bonus.IconTint(Color.white) : Color.white;
+            if (broken) icon.color *= brokenIconTint;
             icon.enabled = icon.sprite != null;
         }
+        if (gem != null) gem.Show(bonus, broken);
         if (tooltip != null)
-            tooltip.Message = string.IsNullOrEmpty(description) ? name : string.Format(tooltipFormat, name, description);
+        {
+            string text = string.IsNullOrEmpty(description) ? name : string.Format(tooltipFormat, name, description);
+            tooltip.Message = broken ? string.Format(brokenTooltipFormat, text) : text;
+        }
         if (stackText != null)
         {
             stackText.gameObject.SetActive(stacks > 1);
             stackText.text = string.Format(stackFormat, stacks);
         }
+    }
+
+    private GemShatter _gemShards;
+    private GemShatter _iconShards;
+
+    /// <summary>Cracks the gem, from 0 (whole) to 1, with its icon in it. It is done for: there is no way back.</summary>
+    public void Crack(float amount)
+    {
+        if (_gemShards == null && gem != null) _gemShards = GemShatter.Over(gem.GetComponent<Image>(), 2);
+        if (_iconShards == null) _iconShards = GemShatter.Over(icon, 2);
+        if (_gemShards != null) _gemShards.Crack(amount);
+        if (_iconShards != null) _iconShards.Crack(amount * 0.6f);
+    }
+
+    /// <summary>Bursts the gem and its icon. Only the tooltip is left where it was, to tell what was lost.</summary>
+    public void Shatter()
+    {
+        Crack(1f);
+        // The cracks were a stand-in; what falls is the gem's own drawn pieces.
+        if (_gemShards != null) Destroy(_gemShards.gameObject);
+        if (gem != null) gem.BreakApart();
+        if (_iconShards != null) _iconShards.Burst();
+        if (stackText != null) stackText.gameObject.SetActive(false);
+        if (tooltip != null) tooltip.Message = string.Format(brokenTooltipFormat, tooltip.Message);
     }
 
     /// <summary>
@@ -48,16 +84,24 @@ public class BonusIcon : MonoBehaviour
     /// needed and hiding the spares, then scatters them over the list's <see cref="ScatterArea"/>. The
     /// same bonuses land in the same places every time. Returns how many icons are showing.
     /// </summary>
+    /// <param name="broken">Bonuses lost to their gem breaking, listed after the held ones as broken gems.</param>
     public static int Fill(RectTransform list, BonusIcon prefab, List<BonusIcon> icons,
-        IEnumerable<BonusSO> bonuses, SelectionSide side)
+        IEnumerable<BonusSO> bonuses, SelectionSide side, IEnumerable<BonusSO> broken = null)
     {
         var listed = new List<BonusSO>();
         var stacks = new List<int>();
-        if (bonuses != null)
-            foreach (var bonus in bonuses)
+        Count(bonuses, 0);
+        int whole = listed.Count;
+        Count(broken, whole);
+
+        // Counted from its own part of the list on: a bonus held and also lost is one of each.
+        void Count(IEnumerable<BonusSO> from, int start)
+        {
+            if (from == null) return;
+            foreach (var bonus in from)
             {
                 if (bonus == null) continue;
-                int at = listed.IndexOf(bonus);
+                int at = listed.IndexOf(bonus, start);
                 if (at >= 0) stacks[at]++;
                 else
                 {
@@ -65,6 +109,7 @@ public class BonusIcon : MonoBehaviour
                     stacks.Add(1);
                 }
             }
+        }
 
         if (list == null || prefab == null) return listed.Count;
 
@@ -78,7 +123,7 @@ public class BonusIcon : MonoBehaviour
             icons[i].gameObject.SetActive(used);
             if (!used) continue;
 
-            icons[i].Show(listed[i], stacks[i], side);
+            icons[i].Show(listed[i], stacks[i], side, broken: i >= whole);
             seed = seed * 31 + StableHash(listed[i].name) * 7 + stacks[i];
         }
 
@@ -87,7 +132,7 @@ public class BonusIcon : MonoBehaviour
     }
 
     /// <summary>A string hash that is the same on every run (string.GetHashCode isn't guaranteed to be).</summary>
-    private static int StableHash(string s)
+    public static int StableHash(string s)
     {
         unchecked
         {

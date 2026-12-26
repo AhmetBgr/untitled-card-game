@@ -140,7 +140,8 @@ public class UITooltip : MonoBehaviour
     }
 
     /// <summary>Shows <paramref name="text"/> centred under <paramref name="target"/>, with the panel art.</summary>
-    public void ShowBelow(string text, RectTransform target)
+    /// <param name="shift">Sideways from there, after it was kept inside the canvas: negative also takes it off the right edge.</param>
+    public void ShowBelow(string text, RectTransform target, float shift = 0f)
     {
         if (string.IsNullOrEmpty(text) || target == null)
             return;
@@ -157,7 +158,7 @@ public class UITooltip : MonoBehaviour
         // Content-sized like Show(): the width decides how far it has to clamp.
         LayoutRebuilder.ForceRebuildLayoutImmediate(rect);
 
-        PlaceBelow(target);
+        PlaceBelow(target, shift);
     }
 
     public void Hide()
@@ -218,7 +219,7 @@ public class UITooltip : MonoBehaviour
     }
 
     // Hangs the panel from the target's bottom edge, centred on it and kept inside the canvas sideways.
-    void PlaceBelow(RectTransform target)
+    void PlaceBelow(RectTransform target, float shift)
     {
         if (canvasRect == null)
             return;
@@ -237,7 +238,7 @@ public class UITooltip : MonoBehaviour
         float x = Mathf.Clamp((min.x + max.x) * 0.5f, -halfW + rect.rect.width * 0.5f, halfW - rect.rect.width * 0.5f);
         // Pushed up rather than off the bottom edge when the target sits low.
         float y = Mathf.Max(min.y - gap, -halfH + rect.rect.height);
-        rect.anchoredPosition = new Vector2(x, y);
+        rect.anchoredPosition = new Vector2(x + shift, y);
     }
 
     // Prefers the right of the target, flipping to the left when the panel would overhang the canvas.

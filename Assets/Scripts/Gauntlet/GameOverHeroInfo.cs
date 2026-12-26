@@ -11,8 +11,8 @@ using UnityEngine.Serialization;
 /// The hero panel and deck list are the Draft scene's own layouts (Assets/Prefabs/UI/Draft) nested under
 /// the panel, filled with the same helpers the run's loadout fills its own with
 /// (<see cref="GauntletHeroPanelView.ShowRunHero"/>, <see cref="GauntletDeckList"/>). The bonuses block
-/// is one collapsed <see cref="BonusIcon"/> per reward, scattered over the list's area; a run with no
-/// lasting reward yet hides the block altogether. Anything authored under the deck list or the bonuses
+/// is one collapsed <see cref="BonusIcon"/> per reward, scattered over the list's area, the ones lost to
+/// their gem breaking shown broken after the ones still held; a run with no lasting reward yet hides the block altogether. Anything authored under the deck list or the bonuses
 /// list is a preview and is cleared on the first fill.
 ///
 /// Read-only: nothing here is picked. <see cref="GameOverTabs"/> refreshes it as its tab opens.
@@ -78,7 +78,7 @@ public class GameOverHeroInfo : MonoBehaviour
         hero?.ShowRunHero();
         GauntletDeckList.Refresh(deckHeaderText, deckEntryTemplate, _deckEntries, GauntletRun.Deck);
 
-        int shown = GauntletPlayerBonuses.Fill(bonusList, bonusIconPrefab, _icons);
+        int shown = GauntletPlayerBonuses.Fill(bonusList, bonusIconPrefab, _icons, withBroken: true);
         if (bonusesRoot != null) bonusesRoot.SetActive(shown > 0);
     }
 }

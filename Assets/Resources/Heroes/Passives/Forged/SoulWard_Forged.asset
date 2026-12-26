@@ -1,0 +1,26 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 0e4a0eaa25339c746a98cf0f262249b7, type: 3}
+  m_Name: SoulWard_Forged
+  m_EditorClassIdentifier: Assembly-CSharp::GemWardHeroPassiveSO
+  passiveName: Soul Ward
+  description: Your gems have 40% less chance to break after each battle.
+  isForged: 1
+  forgedVersion: {fileID: 0}
+  icon: {fileID: 21300000, guid: 4ca2e3add6a00c64792f01060be44bf7, type: 3}
+  showIndicator: 1
+  indicatorType: 0
+  counterSource: 0
+  counterKey: 
+  counterMax: 1
+  counterOverflows: 0
+  breakChanceReduction: 40

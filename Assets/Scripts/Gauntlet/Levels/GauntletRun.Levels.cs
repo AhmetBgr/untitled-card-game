@@ -268,7 +268,7 @@ public static partial class GauntletRun
         }
         else
         {
-            LastRewardMessage = ApplyInstantBonus(bonus);
+            LastRewardMessage = ApplyInstantBonus(bonus, LevelGem(ActiveLevel));
             ActiveLevel = -1;
         }
 
@@ -368,16 +368,6 @@ public static partial class GauntletRun
     /// <summary>The bonus behind the level-up whose pick is running, for the card picks it hands over.</summary>
     private static BonusSO ActiveLevelBonus =>
         ActiveLevel >= 0 && ActiveLevel < _levels.Count ? _levels[ActiveLevel].TakenBonus : null;
-
-    /// <summary>Every level-up bonus the player holds.</summary>
-    private static IEnumerable<BonusSO> LevelBonuses()
-    {
-        foreach (var level in _levels)
-            if (level.Claimed && level.TakenBonus != null) yield return level.TakenBonus;
-    }
-
-    /// <summary>The level-up bonuses the player holds, in the order they were taken. Empty outside a run.</summary>
-    public static IEnumerable<BonusSO> HeldLevelBonuses => LevelBonuses();
 
     // ---------------------------------------------------------------- Save
 

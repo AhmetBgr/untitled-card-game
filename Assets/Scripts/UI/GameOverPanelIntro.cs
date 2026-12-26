@@ -26,6 +26,9 @@ using UnityEngine;
 /// Victory Achieved panel (<see cref="GauntletVictoryPanel"/>) comes up on its own once the title has
 /// risen, and its Resume brings the bar and the opening tab in.
 ///
+/// A run's won battle with soul gems at stake stops on them first (<see cref="GemBreakStage"/>): once the
+/// title has risen the gems come up, some break, and the click that dismisses them brings the tabs in.
+///
 /// <see cref="PopupManager.OpenPopup"/> drives this in place of its own scale-in: a panel carrying this
 /// component is opened at full size and faded in, so each piece can travel on its own.
 ///
@@ -68,6 +71,11 @@ public class GameOverPanelIntro : MonoBehaviour
              "tabs: they wait off screen until its Resume. Left empty, the one under this panel is used; " +
              "with none, a won run enters like any other battle.")]
     [SerializeField] private GauntletVictoryPanel victoryPanel;
+
+    [Header("Soul gems")]
+    [Tooltip("Shown once the title has risen after a run's won battle, when the player held any gems. Left " +
+             "empty, the one under this panel is used; with none, the result comes straight in.")]
+    [SerializeField] private GemBreakStage gemStage;
 
     [Header("Timing")]
     [Tooltip("The panel fading up under the title's pop.")]
@@ -114,7 +122,7 @@ public class GameOverPanelIntro : MonoBehaviour
     public float Duration => Mathf.Max(fadeDuration, titlePopDuration) + titleHold + riseDuration;
 
     /// <summary>True while the entrance is still playing (its open delay included).</summary>
-    public bool IsEntering => _sequence != null && _sequence.IsActive();
+    public bool IsEntering => (_sequence != null && _sequence.IsActive()) || (gemStage != null && gemStage.IsUp);
 
     private CanvasGroup Group
     {
@@ -184,9 +192,19 @@ public class GameOverPanelIntro : MonoBehaviour
         // hides and puts the plain panel's own tab up, which is the panel this entrance then assembles.
         // A won run holds it off screen instead, behind the Victory Achieved panel, until its Resume.
         bool victory = victoryPanel != null && RunWon && Application.isPlaying;
+
+        // Soul gems hold the review off the same way. The tally would start under them, so it is stopped
+        // where the review would have begun to come in, and carries on from there once it does.
+        var gems = !victory && gemStage != null && Application.isPlaying ? GauntletRun.GemsToShow() : null;
+        bool showGems = gems != null && gems.Count > 0;
+        if (showGems)
+        {
+            _sequence.InsertCallback(delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold, () => HoldTally(true));
+            _sequence.AppendCallback(() => gemStage.Show(gems, EnterAfterGems));
+        }
         if (_tabs != null)
         {
-            if (victory) _tabs.PoseEntrance();
+            if (victory || showGems) _tabs.PoseEntrance();
             else _tabs.PlayEntrance(delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold);
         }
         if (victory) _sequence.AppendCallback(() => victoryPanel.Show(EnterAfterVictory));
@@ -235,10 +253,27 @@ public class GameOverPanelIntro : MonoBehaviour
         if (_tabs != null) _tabs.PlayEntrance(0f);
     }
 
+    /// <summary>The gems were clicked past: the review comes in, its tally and its reward rows with it.</summary>
+    private void EnterAfterGems()
+    {
+        HoldTally(false);
+        if (_tabs != null) _tabs.PlayEntrance(0f);
+
+        var rewards = BattleRewardsPanel.Resolve();
+        if (rewards != null && rewards.isActiveAndEnabled) rewards.ReplayRowReveal(riseDuration);
+    }
+
+    private void HoldTally(bool hold)
+    {
+        var stats = GetComponentInChildren<MatchStatsView>(true);
+        if (stats != null) stats.HoldReveal(hold);
+    }
+
     /// <summary>Drops the entrance where it stands. The next <see cref="Play"/> poses everything again.</summary>
     public void Stop()
     {
         if (victoryPanel != null) victoryPanel.Hide();
+        if (gemStage != null) gemStage.Hide();
 
         if (_sequence != null)
         {
@@ -294,6 +329,7 @@ public class GameOverPanelIntro : MonoBehaviour
 
         _tabs = GetComponentInChildren<GameOverTabs>(true);
         if (victoryPanel == null) victoryPanel = GetComponentInChildren<GauntletVictoryPanel>(true);
+        if (gemStage == null) gemStage = GetComponentInChildren<GemBreakStage>(true);
 
         if (titles != null)
             foreach (var title in titles)

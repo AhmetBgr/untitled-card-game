@@ -109,6 +109,13 @@ public class GauntletSaveData
     public bool hasActiveShopPick;
     public int activeShopPick;
 
+    // ---------------------------------------------------------------- Gems
+    /// <summary>Bonuses lost since they were taken, by where they came from ("shop:2"; GauntletRun.Gems).</summary>
+    public List<string> brokenGems = new List<string>();
+
+    /// <summary>The perk each perk-giving bonus gave.</summary>
+    public List<GemPerkSave> gemPerks = new List<GemPerkSave>();
+
     // ---------------------------------------------------------------- Enemies
     /// <summary>One per encounter, all rolled when the hero is picked.</summary>
     public List<EnemySave> enemies = new List<EnemySave>();
@@ -214,6 +221,11 @@ public class ResultsSave
     /// <summary>Rows already taken, with what they read once taken.</summary>
     public List<TakenRowSave> takenRows = new List<TakenRowSave>();
 
+    /// <summary>The lasting bonuses held through the battle, and which broke as it was won.</summary>
+    public List<GemSave> gems = new List<GemSave>();
+    /// <summary>The breaking has been shown and clicked past.</summary>
+    public bool gemsShown;
+
     /// <summary>A tomb was looted; the fields below are the last one's find. Older saves read false.</summary>
     public bool tombLooted;
     /// <summary>How many of the battle's tombs were looted. Saves from when there was only one read 0.</summary>
@@ -224,11 +236,24 @@ public class ResultsSave
     public string tombBonus;
     public string tombPerk;
     public string tombCard;
-    /// <summary>Found, and neither taken nor skipped yet.</summary>
+    /// <summary>Found, and not taken yet.</summary>
     public bool tombPending;
-    public bool tombSkipped;
-    /// <summary>The bonus's line or the perk's name, as shown once taken.</summary>
-    public string tombSubject;
+}
+
+[Serializable]
+public class GemSave
+{
+    /// <summary>The bonus, by asset name.</summary>
+    public string bonus;
+    public bool broken;
+}
+
+[Serializable]
+public class GemPerkSave
+{
+    public string gem;
+    /// <summary>By asset name.</summary>
+    public string perk;
 }
 
 [Serializable]

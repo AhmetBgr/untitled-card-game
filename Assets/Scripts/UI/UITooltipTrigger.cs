@@ -20,6 +20,9 @@ public class UITooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
              "top of the screen (the versus intro's weather). Ignored when Point is set.")]
     [SerializeField] private bool below;
 
+    [Tooltip("With Below: how far to the side of its usual spot the tooltip hangs, in canvas units. Negative = left.")]
+    [SerializeField] private float belowShift;
+
     /// <summary>The panel this element showed its text on, so the exit hides that one.</summary>
     private UITooltip _shown;
 
@@ -42,7 +45,7 @@ public class UITooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
         if (_shown == null) return;
 
         if (point != null) _shown.ShowAt(message, point);
-        else if (below) _shown.ShowBelow(message, (RectTransform)transform);
+        else if (below) _shown.ShowBelow(message, (RectTransform)transform, belowShift);
         else _shown.Show(message, (RectTransform)transform);
     }
 
@@ -54,8 +57,8 @@ public class UITooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
     private void HideShown()
     {
-        var tooltip = _shown != null ? _shown : UITooltip.Instance;
-        if (tooltip != null) tooltip.Hide();
+        // Only its own: an element going away must not take down the text of the one being hovered.
+        if (_shown != null) _shown.Hide();
         _shown = null;
     }
 }

@@ -83,7 +83,7 @@ public class PassiveSelectionController : MonoBehaviour
         foreach (HeroPassiveSO passive in HeroDatabase.Instance.AllPassives)
         {
             // Forged passives are upgrades, not picks; they stay in AllPassives only so they resolve by name.
-            if (passive == null || passive.isForged) continue;
+            if (passive == null || passive.isForged || passive.GauntletPlayerOnly) continue;
 
             PassiveChipButton chip = Instantiate(chipPrefab, chipsContainer);
             chip.name = passive.name;
