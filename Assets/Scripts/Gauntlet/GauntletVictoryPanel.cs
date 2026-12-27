@@ -1,23 +1,46 @@
+using System.Collections.Generic;
 using DG.Tweening;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.EventSystems;
 
 /// <summary>
-/// The panel a won Forged in Battle run puts up before its last end-of-match review: the run is won, said
-/// on its own, with nothing else on the panel -- no tab bar, no Result tab. The outcome title plays first
-/// (<see cref="GameOverPanelIntro"/>), this comes up once it has risen away, and its Proceed hands the
-/// panel over to the tabs, which then come in the way they come in after any battle. The way out of the
-/// run from there is the review's own Proceed (<see cref="GameOverResume"/>).
+/// The panel every battle of a Forged in Battle run puts up before its end-of-match review, under the
+/// outcome title and on its own -- no tab bar, no Result tab. First the run's battle progress, with the
+/// battle just won crossed out in front of the player (<see cref="BattleTrackView"/>); then, under it, the
+/// soul gems held through the battle and which of them broke (<see cref="GemBreakStage"/>). A battle lost is
+/// not crossed out, the skull that ended the run swells instead, and breaks no gems. The battle that wins
+/// the run has no gems to show, and neither has a player holding none.
 ///
-/// Authored inactive on the end-of-match panel. Hidden by switching it off, which it can be: nothing on
-/// it runs while it is away.
+/// The outcome title plays first (<see cref="GameOverPanelIntro"/>), this comes up once it has risen. Its
+/// prompt comes up when everything has played, and a click anywhere then hands the panel over to the tabs.
+///
+/// Authored inactive on the end-of-match panel, over all of it: its own clear graphic takes the clicks,
+/// so that an early one does not fast-forward the tally waiting underneath. Hidden by switching it off,
+/// which it can be: nothing on it runs while it is away.
 /// </summary>
 [RequireComponent(typeof(CanvasGroup))]
-public class GauntletVictoryPanel : MonoBehaviour
+public class GauntletVictoryPanel : MonoBehaviour, IPointerClickHandler
 {
-    [Tooltip("Closes the panel and brings the review in.")]
-    [SerializeField] private Button resumeButton;
+    [Tooltip("\"Click anywhere to proceed\": faded up once everything has played, which is when a click counts.")]
+    [SerializeField] private CanvasGroup clickPrompt;
 
+    [Tooltip("The run's battles: the one just won is crossed out once the panel is up, or the one lost swells.")]
+    [SerializeField] private BattleTrackView battleTrack;
+    [Tooltip("From the panel being fully up to the battle's outcome playing on the track.")]
+    [SerializeField] private float strikeDelay = 0.45f;
+
+    [Tooltip("The gems, once the battle has been crossed out.")]
+    [SerializeField] private GemBreakStage gemStage;
+
+    [Header("Layout")]
+    [Tooltip("Height of the battle track when there are gems to show under it.")]
+    [SerializeField] private float trackYWithGems = 300f;
+    [SerializeField] private float promptYWithGems = -510f;
+    [Tooltip("Height of the battle track when it has the panel to itself.")]
+    [SerializeField] private float trackYAlone = 60f;
+    [SerializeField] private float promptYAlone = -160f;
+
+    [Header("Timing")]
     [SerializeField] private float fadeInDuration = 0.3f;
     [Tooltip("The panel grows to its size from this scale as it fades in.")]
     [SerializeField] private float startScale = 0.85f;
@@ -26,19 +49,18 @@ public class GauntletVictoryPanel : MonoBehaviour
 
     private CanvasGroup _group;
     private System.Action _onResume;
+    private bool _clickable;
 
-    /// <summary>True from <see cref="Show"/> until Proceed has handed the panel over (or it is hidden).</summary>
+    /// <summary>True from <see cref="Show"/> until a click has handed the panel over (or it is hidden).</summary>
     public bool IsUp { get; private set; }
 
     private CanvasGroup Group => _group != null ? _group : (_group = GetComponent<CanvasGroup>());
 
-    private void Awake()
-    {
-        if (resumeButton != null) resumeButton.onClick.AddListener(Resume);
-    }
-
-    /// <summary>Puts the panel up; <paramref name="onResume"/> runs once Proceed has taken it away again.</summary>
-    public void Show(System.Action onResume)
+    /// <summary>
+    /// Puts the panel up for a battle <paramref name="won"/> or lost, with <paramref name="gems"/> after
+    /// the battle progress when there are any; <paramref name="onResume"/> runs once a click has taken it away again.
+    /// </summary>
+    public void Show(bool won, IReadOnlyList<GauntletRun.GemFate> gems, System.Action onResume)
     {
         _onResume = onResume;
         IsUp = true;
@@ -48,15 +70,37 @@ public class GauntletVictoryPanel : MonoBehaviour
         Group.DOKill();
 
         Group.alpha = 0f;
-        Group.interactable = true;
         Group.blocksRaycasts = true;
-
-        // Copied from Proceed, whose button is authored shut and opened by its own controller: opened here.
-        if (resumeButton != null) resumeButton.interactable = true;
         transform.localScale = Vector3.one * startScale;
+
+        bool showGems = gemStage != null && gems != null && gems.Count > 0;
+        if (gemStage != null) gemStage.Hide();
+        _clickable = false;
+        if (clickPrompt != null)
+        {
+            clickPrompt.DOKill();
+            clickPrompt.alpha = 0f;
+            SetY(clickPrompt.transform, showGems ? promptYWithGems : promptYAlone);
+        }
 
         Group.DOFade(1f, fadeInDuration).SetLink(gameObject);
         transform.DOScale(1f, fadeInDuration).SetEase(scaleEase).SetLink(gameObject);
+
+        System.Action afterTrack = () =>
+        {
+            if (showGems) gemStage.Show(gems, rolled: won, LetClick);
+            else LetClick();
+        };
+
+        if (battleTrack == null)
+        {
+            afterTrack();
+            return;
+        }
+        battleTrack.ShowBeforeOutcome(won);
+        SetY(battleTrack.transform, showGems ? trackYWithGems : trackYAlone);
+        if (won) battleTrack.StrikeWon(fadeInDuration + strikeDelay, afterTrack);
+        else battleTrack.PulseLost(fadeInDuration + strikeDelay, afterTrack);
     }
 
     /// <summary>Takes the panel away at once, without handing over: the end-of-match panel closing or re-posing.</summary>
@@ -64,27 +108,47 @@ public class GauntletVictoryPanel : MonoBehaviour
     {
         _onResume = null;
         IsUp = false;
+        _clickable = false;
 
         transform.DOKill();
         if (_group != null) _group.DOKill();
+        if (clickPrompt != null) clickPrompt.DOKill();
+        if (gemStage != null) gemStage.Hide();
         gameObject.SetActive(false);
     }
 
-    private void Resume()
+    /// <summary>Everything has played: the prompt comes up, breathing, and a click counts.</summary>
+    private void LetClick()
     {
-        if (!IsUp || !Group.interactable) return;
+        _clickable = true;
+        if (clickPrompt == null) return;
 
-        // One click: the panel is on its way out.
-        Group.interactable = false;
+        clickPrompt.DOKill();
+        clickPrompt.DOFade(1f, 0.3f).SetLink(gameObject).OnComplete(() =>
+            clickPrompt.DOFade(0.35f, 0.9f).SetEase(Ease.InOutSine).SetLoops(-1, LoopType.Yoyo).SetLink(gameObject));
+    }
+
+    private static void SetY(Transform target, float y)
+    {
+        var rect = (RectTransform)target;
+        rect.anchoredPosition = new Vector2(rect.anchoredPosition.x, y);
+    }
+
+    /// <summary>Too early, a click goes no further: the end-of-match panel would skip its tally on it.</summary>
+    public void OnPointerClick(PointerEventData eventData)
+    {
+        if (!IsUp || !_clickable) return;
+        _clickable = false;
+
+        if (clickPrompt != null) clickPrompt.DOKill();
         Group.blocksRaycasts = false;
+        GauntletRun.MarkBattleShown();
 
         Group.DOKill();
         Group.DOFade(0f, fadeOutDuration).SetLink(gameObject).OnComplete(() =>
         {
             var onResume = _onResume;
-            _onResume = null;
-            IsUp = false;
-            gameObject.SetActive(false);
+            Hide();
             onResume?.Invoke();
         });
     }
@@ -93,5 +157,6 @@ public class GauntletVictoryPanel : MonoBehaviour
     {
         transform.DOKill();
         if (_group != null) _group.DOKill();
+        if (clickPrompt != null) clickPrompt.DOKill();
     }
 }

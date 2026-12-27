@@ -1989,12 +1989,15 @@ public static partial class GauntletRun
         Persist();
     }
 
-    public static void OnBattleLost()
+    public static void OnBattleLost() => LoseBattle(null);
+
+    /// <summary>The run's side of a lost battle; <paramref name="stats"/> null reads them off the live match (RecordBattle).</summary>
+    private static void LoseBattle(MatchStats stats)
     {
         if (!IsActive || Outcome != RunOutcome.InProgress) return;
         Outcome = RunOutcome.Lost;
         StopStrongerMinions();
-        RecordBattle(won: false, EncounterIndex, Xp, 0);
+        RecordBattle(won: false, EncounterIndex, Xp, 0, stats);
     }
 
     /// <summary>

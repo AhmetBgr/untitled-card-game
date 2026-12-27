@@ -8,7 +8,7 @@ using UnityEngine.UI;
 /// fight, and a won run has none, so this takes its place and goes to the main menu, ending the run
 /// (<see cref="PopupManager.ExitToMenu"/>).
 ///
-/// It waits for the review to be up -- the entrance played, the Victory Achieved panel
+/// It waits for the review to be up -- the entrance played, the battle over panel
 /// (<see cref="GauntletVictoryPanel"/>) proceeded past, the bar dropped in and the opening tab slid home -- and
 /// then stays on every tab. Hidden by fading (a CanvasGroup), so this component keeps running to bring
 /// it back.

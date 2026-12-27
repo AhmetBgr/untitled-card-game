@@ -337,4 +337,25 @@ public static class GauntletBattleTrack
         if (skull != null) skull.color = defeated ? beatenSkullTint : Color.white;
         if (highlight != null) highlight.SetActive(IsUpcoming(index));
     }
+
+    /// <summary>The fight's weather icon under its skull, with its name and rules as the tooltip.</summary>
+    public static void ShowWeather(Image icon, int encounterIndex)
+    {
+        if (icon == null) return;
+
+        var weather = encounterIndex < GauntletRun.EncounterCount ? GauntletRun.PreviewEnemy(encounterIndex)?.Weather : null;
+        bool show = weather != null && weather.icon != null;
+        icon.gameObject.SetActive(show);
+        if (!show) return;
+
+        icon.sprite = weather.icon;
+        icon.preserveAspect = true;
+        icon.raycastTarget = true;
+
+        var tooltip = icon.GetComponent<UITooltipTrigger>();
+        if (tooltip == null) tooltip = icon.gameObject.AddComponent<UITooltipTrigger>();
+        tooltip.Message = string.IsNullOrEmpty(weather.description)
+            ? $"<b>{weather.DisplayName}</b>"
+            : $"<b>{weather.DisplayName}</b>\n{weather.description}";
+    }
 }

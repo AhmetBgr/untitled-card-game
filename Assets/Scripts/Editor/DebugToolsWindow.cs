@@ -11,7 +11,7 @@ using UnityEngine;
 ///   Forged in Battle run save. Reuses SaveManagerEditor and GauntletSaveEditorTools, so behaviour matches
 ///   the existing menu items exactly.
 /// - Gauntlet: start a run at any point (hero, battles won, XP, health, deck, perks, bonuses), at the
-///   start of a battle (the draft panel for the first one) or at its end (won, on its rewards); poke a
+///   start of a battle (the draft panel for the first one) or at its end (won, on its rewards, or lost); poke a
 ///   live run (coins, XP, health, perks, bonuses, cards, shop, next encounter); and win or lose the fight
 ///   in progress.
 ///   See GauntletRun.Debug.cs.
@@ -250,8 +250,8 @@ public class DebugToolsWindow : EditorWindow
             if (GUILayout.Button(Application.isPlaying ? "Start Run (replaces the current one)" : "Start Run (enters Play Mode)", style))
                 StartRun(hero);
 
-        EditorGUILayout.HelpBox("Replaces any saved run. Battle End opens straight on the last won battle's " +
-                                "end-of-match screen, the way a run quit there comes back (no fight; no kills or " +
+        EditorGUILayout.HelpBox("Replaces any saved run. Battle End opens straight on the end-of-match screen of the " +
+                                "last battle won (Victory) or of the next one, lost (Defeat), the way a run quit there comes back (no fight; no kills or " +
                                 "cards played in its stats). Picks owed by bonuses (New Perk, Upgraded Cards, " +
                                 "Duplicate Card) open in the draft, or with the rewards.", MessageType.None);
     }
@@ -265,11 +265,22 @@ public class DebugToolsWindow : EditorWindow
         string Label(int index) => index >= 0 && index < _config.encounters.Count ? _config.encounters[index].label : "";
         string shop = _wins >= _config.shopUnlockAfterWins ? "shop open" : $"shop opens after {_config.shopUnlockAfterWins} wins";
 
+        if (_startPoint == GauntletRun.DebugStartPoint.BattleEndLost)
+        {
+            if (_wins >= encounters)
+            {
+                text = "Every battle is already won: there is none left to lose. Lower Battles Won.";
+                return false;
+            }
+            text = $"the end of battle {_wins + 1}/{encounters} ({Label(_wins)}), lost: the end of the run";
+            return true;
+        }
+
         if (_startPoint == GauntletRun.DebugStartPoint.BattleStart)
         {
             if (_wins >= encounters)
             {
-                text = "Every battle is already won: there is no next battle to start. Use Battle End for the run's result.";
+                text = "Every battle is already won: there is no next battle to start. Use Battle End (Victory) for the run's result.";
                 return false;
             }
             text = GauntletRun.DebugStartsInDraft(_wins, _startPoint)

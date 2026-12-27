@@ -22,12 +22,10 @@ using UnityEngine;
 /// the whole column the rewards sit beside moves to the middle by the same offset
 /// (<see cref="SetRewardsShown"/>).
 ///
-/// The battle that wins the run plays the title the same way, but the tabs wait off screen after it: the
-/// Victory Achieved panel (<see cref="GauntletVictoryPanel"/>) comes up on its own once the title has
-/// risen, and its Resume brings the bar and the opening tab in.
-///
-/// A run's won battle with soul gems at stake stops on them first (<see cref="GemBreakStage"/>): once the
-/// title has risen the gems come up, some break, and the click that dismisses them brings the tabs in.
+/// A run's battle plays the title the same way, but the tabs wait off screen after it: the battle over
+/// panel (<see cref="GauntletVictoryPanel"/>) comes up on its own once the title has risen -- the run's
+/// progress with this battle crossed out if it was won, then the soul gems and which of them broke -- and a click then
+/// brings the bar and the opening tab in.
 ///
 /// <see cref="PopupManager.OpenPopup"/> drives this in place of its own scale-in: a panel carrying this
 /// component is opened at full size and faded in, so each piece can travel on its own.
@@ -66,16 +64,11 @@ public class GameOverPanelIntro : MonoBehaviour
              "milestone track under it and no rewards beside it, it belongs in the middle.")]
     [SerializeField] private Vector2 statsCentreOffset = new Vector2(209f, 0f);
 
-    [Header("Run won")]
-    [Tooltip("Shown once the title has risen, when the battle just won has won the run, ahead of the " +
-             "tabs: they wait off screen until its Resume. Left empty, the one under this panel is used; " +
-             "with none, a won run enters like any other battle.")]
+    [Header("Battle over")]
+    [Tooltip("Shown once the title has risen after a run's battle, ahead of the tabs: they wait off " +
+             "screen until it is clicked past. Left empty, the one under this panel is used; with none, the " +
+             "result comes straight in.")]
     [SerializeField] private GauntletVictoryPanel victoryPanel;
-
-    [Header("Soul gems")]
-    [Tooltip("Shown once the title has risen after a run's won battle, when the player held any gems. Left " +
-             "empty, the one under this panel is used; with none, the result comes straight in.")]
-    [SerializeField] private GemBreakStage gemStage;
 
     [Header("Timing")]
     [Tooltip("The panel fading up under the title's pop.")]
@@ -122,7 +115,7 @@ public class GameOverPanelIntro : MonoBehaviour
     public float Duration => Mathf.Max(fadeDuration, titlePopDuration) + titleHold + riseDuration;
 
     /// <summary>True while the entrance is still playing (its open delay included).</summary>
-    public bool IsEntering => (_sequence != null && _sequence.IsActive()) || (gemStage != null && gemStage.IsUp);
+    public bool IsEntering => (_sequence != null && _sequence.IsActive()) || (victoryPanel != null && victoryPanel.IsUp);
 
     private CanvasGroup Group
     {
@@ -190,24 +183,22 @@ public class GameOverPanelIntro : MonoBehaviour
 
         // The bar poses itself either way: in a run it drops in as the title rises, and outside one it
         // hides and puts the plain panel's own tab up, which is the panel this entrance then assembles.
-        // A won run holds it off screen instead, behind the Victory Achieved panel, until its Resume.
-        bool victory = victoryPanel != null && RunWon && Application.isPlaying;
-
-        // Soul gems hold the review off the same way. The tally would start under them, so it is stopped
-        // where the review would have begun to come in, and carries on from there once it does.
-        var gems = !victory && gemStage != null && Application.isPlaying ? GauntletRun.GemsToShow() : null;
-        bool showGems = gems != null && gems.Count > 0;
-        if (showGems)
+        // A run's battle holds it off screen instead, behind the battle over panel, until it is clicked past.
+        // The tally would start under that, so it is stopped where the review would have begun to come in,
+        // and carries on from there once it does.
+        bool battleOver = victoryPanel != null && Application.isPlaying && GauntletRun.HasBattleToShow;
+        float reviewAt = delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold;
+        if (battleOver)
         {
-            _sequence.InsertCallback(delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold, () => HoldTally(true));
-            _sequence.AppendCallback(() => gemStage.Show(gems, EnterAfterGems));
+            bool won = GauntletRun.Results.won;
+            _sequence.InsertCallback(reviewAt, () => HoldTally(true));
+            _sequence.AppendCallback(() => victoryPanel.Show(won, GauntletRun.GemsToShow(), EnterAfterBattleOver));
         }
         if (_tabs != null)
         {
-            if (victory || showGems) _tabs.PoseEntrance();
-            else _tabs.PlayEntrance(delay + Mathf.Max(fadeDuration, titlePopDuration) + titleHold);
+            if (battleOver) _tabs.PoseEntrance();
+            else _tabs.PlayEntrance(reviewAt);
         }
-        if (victory) _sequence.AppendCallback(() => victoryPanel.Show(EnterAfterVictory));
 
         if (!TabsOwnPanels)
             foreach (var piece in _pieces)
@@ -244,17 +235,8 @@ public class GameOverPanelIntro : MonoBehaviour
         _rewardsColumn.anchoredPosition = centred ? _rewardsColumnHome + statsCentreOffset : _rewardsColumnHome;
     }
 
-    /// <summary>The battle just fought was the run's last, and it was won.</summary>
-    private static bool RunWon => GauntletRun.IsActive && GauntletRun.Outcome == GauntletRun.RunOutcome.Won;
-
-    /// <summary>The Victory Achieved panel resumed: the review comes in the way it does after any battle.</summary>
-    private void EnterAfterVictory()
-    {
-        if (_tabs != null) _tabs.PlayEntrance(0f);
-    }
-
-    /// <summary>The gems were clicked past: the review comes in, its tally and its reward rows with it.</summary>
-    private void EnterAfterGems()
+    /// <summary>The battle over panel was proceeded past: the review comes in, its tally and its reward rows with it.</summary>
+    private void EnterAfterBattleOver()
     {
         HoldTally(false);
         if (_tabs != null) _tabs.PlayEntrance(0f);
@@ -273,7 +255,6 @@ public class GameOverPanelIntro : MonoBehaviour
     public void Stop()
     {
         if (victoryPanel != null) victoryPanel.Hide();
-        if (gemStage != null) gemStage.Hide();
 
         if (_sequence != null)
         {
@@ -329,7 +310,6 @@ public class GameOverPanelIntro : MonoBehaviour
 
         _tabs = GetComponentInChildren<GameOverTabs>(true);
         if (victoryPanel == null) victoryPanel = GetComponentInChildren<GauntletVictoryPanel>(true);
-        if (gemStage == null) gemStage = GetComponentInChildren<GemBreakStage>(true);
 
         if (titles != null)
             foreach (var title in titles)

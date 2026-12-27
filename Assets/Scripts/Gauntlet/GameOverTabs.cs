@@ -304,8 +304,8 @@ public class GameOverTabs : MonoBehaviour
 
     /// <summary>
     /// Poses the panels for the entrance -- the opening tab's away off screen, the bar above the screen --
-    /// and leaves them there, until <see cref="PlayEntrance"/> brings them in. What a won run's Victory
-    /// Achieved panel (<see cref="GauntletVictoryPanel"/>) is shown over: nothing of the review yet.
+    /// and leaves them there, until <see cref="PlayEntrance"/> brings them in. What the battle
+    /// over panel (<see cref="GauntletVictoryPanel"/>) is shown over: nothing of the review yet.
     /// </summary>
     public void PoseEntrance() => Enter(0f, play: false);
 

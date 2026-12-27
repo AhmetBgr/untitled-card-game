@@ -20,12 +20,11 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
     [SerializeField] private Button buyButton;
     [SerializeField] private TextMeshProUGUI nameText;
     [SerializeField] private TextMeshProUGUI descriptionText;
-    [SerializeField] private Image icon;
-    [Tooltip("Optional: the soul gem behind a bonus's icon.")]
-    [SerializeField] private BonusGem gem;
-    [Tooltip("Put the item's own icon (the bonus's) on the Icon image. Off keeps the image as the prefab " +
-             "authored it: the Rest item (ShopRestItem) shows its own visual, not the Rest bonus's icon.")]
-    [SerializeField] private bool iconFromItem = true;
+    [Tooltip("Optional: the bonus itself, its gem and icon -- the BonusCollapsed prefab, as every other panel " +
+             "shows it. Its own tooltip is off: the item's covers the buy button too.")]
+    [SerializeField] private BonusIcon bonusIcon;
+    [Tooltip("Optional: the Rest item's bottle, emptied as it is bought.")]
+    [SerializeField] private SoulDraught draught;
 
     [Tooltip("Optional hover tooltip: shows the item's name and description. For the collapsed bonus " +
              "item, which shows only its icon.")]
@@ -36,7 +35,6 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
     [Tooltip("The price, on the buy button.")]
     [SerializeField] private TextMeshProUGUI priceText;
     [SerializeField] private string priceFormat = "{0}";
-    [SerializeField] private string soldLabel = "Sold";
 
     [Tooltip("Price colour while the item can be afforded and isn't on sale.")]
     [SerializeField] private Color affordableColor = Color.white;
@@ -95,16 +93,11 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
             descriptionText.text = item.Description;
         }
 
-        if (icon != null && iconFromItem)
+        if (bonusIcon != null)
         {
-            var bonus = isCard ? null : item.Bonus;
-            var sprite = bonus != null ? bonus.icon : null;
-            icon.gameObject.SetActive(sprite != null);
-            icon.sprite = sprite;
-            icon.color = bonus != null ? bonus.IconTint(Color.white) : Color.white;
+            bonusIcon.gameObject.SetActive(!isCard);
+            if (!isCard) bonusIcon.Show(item.Bonus, 1, SelectionSide.Player);
         }
-
-        if (gem != null) gem.Show(item.Bonus);
 
         if (tooltip != null)
         {
@@ -142,16 +135,20 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
 
         if (priceText != null)
         {
-            priceText.text = sold ? soldLabel : string.Format(priceFormat, _item.Price);
-            priceText.color = sold ? affordableColor
-                : !GauntletRun.CanAfford(_item) ? unaffordableColor
+            priceText.text = string.Format(priceFormat, _item.Price);
+            priceText.color = !GauntletRun.CanAfford(_item) ? unaffordableColor
                 : _item.OnSale ? saleColor
                 : affordableColor;
         }
         // Left live while unaffordable, so the click can say why (PlayRefused); only a sold item goes dead.
-        if (buyButton != null) buyButton.interactable = !sold && GauntletRun.ShopUnlocked;
+        if (buyButton != null)
+        {
+            buyButton.interactable = !sold && GauntletRun.ShopUnlocked;
+            if (buyButton.TryGetComponent(out ShopBuyButton label)) label.SetSold(sold);
+        }
 
         _group.alpha = sold ? soldAlpha : 1f;
+        if (draught != null) draught.Show(spent: sold);
     }
 
     /// <summary>
@@ -212,6 +209,7 @@ public class ShopItemView : MonoBehaviour, IPointerClickHandler, IPointerEnterHa
     {
         transform.DOKill(complete: true);
         transform.DOPunchScale(Vector3.one * 0.12f, 0.25f, 6, 0.6f);
+        if (draught != null) draught.Drink();
     }
 
     /// <summary>A refused click: not enough coins.</summary>

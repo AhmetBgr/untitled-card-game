@@ -25,16 +25,22 @@ public static partial class GauntletRun
     /// battle (the draft panel before the first one, as a real run). BattleEnd: the end-of-match screen of
     /// the last battle won, with no fight: the win is booked the way a real one is and the run reopened
     /// from its save, as quitting on that screen and coming back does. After the final battle that is the
-    /// run's result, with no rewards, as in a real run.
+    /// run's result, with no rewards, as in a real run. BattleEndLost: the same for the next battle, lost
+    /// instead: the defeat that ends the run.
     /// </summary>
-    public enum DebugStartPoint { BattleStart, BattleEnd }
+    public enum DebugStartPoint
+    {
+        BattleStart,
+        [InspectorName("Battle End (Victory)")] BattleEnd,
+        [InspectorName("Battle End (Defeat)")] BattleEndLost,
+    }
 
     /// <summary>A run to start at a given point. Assets are referenced by path so it survives the trip into Play Mode.</summary>
     [Serializable]
     public class DebugStart
     {
         public string heroPath;
-        [Tooltip("Battles already won. BattleStart opens the next one; BattleEnd the end of the last one won.")]
+        [Tooltip("Battles already won. BattleStart opens the next one; BattleEnd the end of the last one won; BattleEndLost the end of the next one, lost.")]
         public int wins;
         public int xp;
         [Tooltip("The hero's level, from 1. Above 1 the run's XP is raised to that level if it is short of it.")]
@@ -124,11 +130,18 @@ public static partial class GauntletRun
             // end-of-match screen), then read back from the save the way a run quit on that screen is.
             // The Game scene then opens straight onto the restored panel; no match is set up.
             int won = EncounterIndex + 1;
-            WinBattle(null, DebugBattleStats(health));
+            WinBattle(null, DebugBattleStats(won: true, health));
             if (!TryResume(out _)) return "The won battle could not be read back from the run save.";
             where = Outcome == RunOutcome.Won
                 ? "on the run's result (final battle won)"
                 : $"on the end-of-match screen of battle {won}";
+        }
+        else if (start.point == DebugStartPoint.BattleEndLost)
+        {
+            // The same way, booked as a real loss is.
+            LoseBattle(DebugBattleStats(won: false, 0));
+            if (!TryResume(out _)) return "The lost battle could not be read back from the run save.";
+            where = $"on the end-of-match screen of battle {EncounterIndex + 1}, lost";
         }
         else if (DebugStartsInDraft(EncounterIndex, start.point))
         {
@@ -147,12 +160,12 @@ public static partial class GauntletRun
     }
 
     /// <summary>
-    /// The stats a battle won without being fought is booked with: no kills, no cards played, the hero
+    /// The stats a battle decided without being fought is booked with: no kills, no cards played, the hero
     /// ending on <paramref name="heroHp"/>, scored by the project's score config like a real match.
     /// </summary>
-    private static MatchStats DebugBattleStats(int heroHp)
+    private static MatchStats DebugBattleStats(bool won, int heroHp)
     {
-        var stats = new MatchStats { won = true, playerTurns = 1, heroFinalHp = heroHp, heroMinHp = heroHp };
+        var stats = new MatchStats { won = won, playerTurns = 1, heroFinalHp = heroHp, heroMinHp = heroHp };
         var guids = AssetDatabase.FindAssets("t:" + nameof(ScoreConfig));
         var config = guids.Length > 0 ? AssetDatabase.LoadAssetAtPath<ScoreConfig>(AssetDatabase.GUIDToAssetPath(guids[0])) : null;
         stats.ComputeScore(config != null ? config : ScriptableObject.CreateInstance<ScoreConfig>());

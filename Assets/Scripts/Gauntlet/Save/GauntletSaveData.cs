@@ -223,7 +223,7 @@ public class ResultsSave
 
     /// <summary>The lasting bonuses held through the battle, and which broke as it was won.</summary>
     public List<GemSave> gems = new List<GemSave>();
-    /// <summary>The breaking has been shown and clicked past.</summary>
+    /// <summary>The battle over panel, breaking gems included, has been shown and proceeded past.</summary>
     public bool gemsShown;
 
     /// <summary>A tomb was looted; the fields below are the last one's find. Older saves read false.</summary>

@@ -355,7 +355,7 @@ public class GameOverNextMatch : MonoBehaviour
             GauntletBattleTrack.RefreshNode(node.skull, node.highlight, node.defeatedMark, i, beatenSkullTint);
             if (node.highlight != null) node.highlight.SetActive(i == Selected);
             if (node.button != null) node.button.interactable = i < GauntletRun.EncounterCount;
-            ShowWeather(node.weatherIcon, i);
+            GauntletBattleTrack.ShowWeather(node.weatherIcon, i);
         }
     }
 
@@ -364,26 +364,5 @@ public class GameOverNextMatch : MonoBehaviour
     {
         int shown = BonusIcon.Fill(bonusList, bonusIconPrefab, _icons, bonuses, SelectionSide.Opponent);
         if (bonusesRoot != null) bonusesRoot.SetActive(shown > 0);
-    }
-
-    /// <summary>The fight's weather icon under its skull, with its name and rules as the tooltip.</summary>
-    private static void ShowWeather(Image icon, int encounterIndex)
-    {
-        if (icon == null) return;
-
-        var weather = encounterIndex < GauntletRun.EncounterCount ? GauntletRun.PreviewEnemy(encounterIndex)?.Weather : null;
-        bool show = weather != null && weather.icon != null;
-        icon.gameObject.SetActive(show);
-        if (!show) return;
-
-        icon.sprite = weather.icon;
-        icon.preserveAspect = true;
-        icon.raycastTarget = true;
-
-        var tooltip = icon.GetComponent<UITooltipTrigger>();
-        if (tooltip == null) tooltip = icon.gameObject.AddComponent<UITooltipTrigger>();
-        tooltip.Message = string.IsNullOrEmpty(weather.description)
-            ? $"<b>{weather.DisplayName}</b>"
-            : $"<b>{weather.DisplayName}</b>\n{weather.description}";
     }
 }

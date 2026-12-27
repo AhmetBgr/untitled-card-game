@@ -66,14 +66,22 @@ public class BonusIcon : MonoBehaviour
         if (_iconShards != null) _iconShards.Crack(amount * 0.6f);
     }
 
-    /// <summary>Bursts the gem and its icon. Only the tooltip is left where it was, to tell what was lost.</summary>
+    /// <summary>
+    /// Breaks the gem where it lies: its pieces and its dimmed icon stay, looking as a broken one does
+    /// (<see cref="Show"/>), with the tooltip telling what was lost.
+    /// </summary>
     public void Shatter()
     {
         Crack(1f);
-        // The cracks were a stand-in; what falls is the gem's own drawn pieces.
+        // The cracks were a stand-in; what is left is the gem's own drawn pieces.
         if (_gemShards != null) Destroy(_gemShards.gameObject);
         if (gem != null) gem.BreakApart();
-        if (_iconShards != null) _iconShards.Burst();
+        if (_iconShards != null)
+        {
+            Destroy(_iconShards.gameObject);
+            icon.enabled = true;
+            icon.color *= brokenIconTint;
+        }
         if (stackText != null) stackText.gameObject.SetActive(false);
         if (tooltip != null) tooltip.Message = string.Format(brokenTooltipFormat, tooltip.Message);
     }

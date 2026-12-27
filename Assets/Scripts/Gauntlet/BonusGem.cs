@@ -1,8 +1,9 @@
+using DG.Tweening;
 using UnityEngine;
 using UnityEngine.UI;
 
 /// <summary>
-/// The soul gem a bonus's icon sits in (BonusCollapsed, ShopBonusCollapsed): one of <see cref="gems"/>,
+/// The soul gem a bonus's icon sits in (BonusCollapsed): one of <see cref="gems"/>,
 /// picked at random per run. A bonus keeps its gem for the whole run (<see cref="GauntletRun.BonusLookSeed"/>),
 /// so it is the same stone on the shop shelf, in the hero's list and after a resume.
 /// </summary>
@@ -21,6 +22,9 @@ public class BonusGem : MonoBehaviour
     [Tooltip("How far apart the pieces of a gem already broken lie: 1 = where they start when it breaks.")]
     [SerializeField] private float brokenSpread = 1.25f;
 
+    [Tooltip("The pieces jumping apart as the gem breaks, to where a broken gem's lie.")]
+    [SerializeField] private float breakDuration = 0.35f;
+
     private GameObject _remains;
 
     [System.Serializable]
@@ -30,18 +34,34 @@ public class BonusGem : MonoBehaviour
         public Vector2 offset;
     }
 
-    /// <summary>Comes apart: the gem is gone and its pieces drop from where it was, drawn at the gem's own scale.</summary>
+    /// <summary>
+    /// Breaks where it is: the pieces jump apart from the whole gem's shape and stay lying there, the same
+    /// as a gem shown already broken.
+    /// </summary>
     public void BreakApart()
     {
         var image = GetComponent<Image>();
         image.enabled = false;
-        if (pieces == null || image.sprite == null) return;
+        if (_remains == null) _remains = LayRemains();
+        _remains.SetActive(true);
 
-        Vector2 size = image.rectTransform.rect.size;
-        float unitsPerPixel = size.y / image.sprite.rect.height;
-        foreach (var piece in pieces)
-            if (piece.sprite != null)
-                GemPiece.Drop(image, piece.sprite, Vector2.Scale(piece.offset, size), unitsPerPixel);
+        foreach (Transform child in _remains.transform)
+        {
+            var rect = (RectTransform)child;
+            var piece = child.GetComponent<Image>();
+            Vector2 rest = rect.anchoredPosition;
+            Vector3 turn = rect.localEulerAngles;
+            Color tint = piece.color;
+
+            rect.anchoredPosition = rest / Mathf.Max(0.01f, brokenSpread);
+            rect.localRotation = Quaternion.identity;
+            piece.color = image.color;
+
+            // Well past where it settles, so the break has some force to it.
+            rect.DOAnchorPos(rest, breakDuration).SetEase(Ease.OutBack, 5f).SetLink(child.gameObject);
+            rect.DOLocalRotate(turn, breakDuration).SetEase(Ease.OutBack, 3f).SetLink(child.gameObject);
+            piece.DOColor(tint, breakDuration).SetLink(child.gameObject);
+        }
     }
 
     /// <param name="broken">Lies in its pieces instead of whole.</param>

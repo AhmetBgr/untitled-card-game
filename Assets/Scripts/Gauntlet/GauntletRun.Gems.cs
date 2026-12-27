@@ -72,13 +72,25 @@ public static partial class GauntletRun
     }
 
     /// <summary>
-    /// The gems held through the battle just won, in the order they are listed, and which of them broke.
-    /// Empty when there were none, or once they have been shown (<see cref="MarkGemsShown"/>).
+    /// The gems held through the battle just decided, in the order they are listed, and which of them
+    /// broke. A loss breaks none: it shows every gem of the run as it stands, the ones broken in earlier
+    /// battles last and marked broken. Empty when there were none, once they
+    /// have been shown (<see cref="MarkBattleShown"/>), and after the battle that wins the run.
     /// </summary>
     public static List<GemFate> GemsToShow()
     {
         var fates = new List<GemFate>();
-        if (!IsActive || _results == null || _results.gemsShown || _results.gems == null) return fates;
+        if (!IsActive || _results == null || _results.gemsShown) return fates;
+
+        if (!_results.won)
+        {
+            // Only the lasting ones are gems: a card or a Soul Draught was used up as it was taken.
+            foreach (var bonus in PlayerBonuses())
+                if (bonus.Lasting) fates.Add(new GemFate(bonus, false));
+            foreach (var bonus in BrokenBonuses()) fates.Add(new GemFate(bonus, true));
+            return fates;
+        }
+        if (_results.gems == null) return fates;
 
         foreach (var gem in _results.gems)
         {
@@ -88,8 +100,11 @@ public static partial class GauntletRun
         return fates;
     }
 
-    /// <summary>The player has seen the gems out: a resume goes straight to the result.</summary>
-    public static void MarkGemsShown()
+    /// <summary>A battle has just been decided, and its battle over panel has not been proceeded past yet.</summary>
+    public static bool HasBattleToShow => IsActive && _results != null && !_results.gemsShown;
+
+    /// <summary>The player has proceeded past the battle over panel: a resume goes straight to the result.</summary>
+    public static void MarkBattleShown()
     {
         if (_results == null || _results.gemsShown) return;
         _results.gemsShown = true;

@@ -15,10 +15,12 @@ MonoBehaviour:
   effect: 13
   amount: 10
   count: 0
-  displayName: Rest
-  description: Heal the hero for {0} health. One use.
-  acquired: 'Rested: +{0} Health'
+  displayName: Soul Draught
+  description: 'Someone else''s life, now yours.
+
+    Heal the hero for {0} health.'
+  acquired: Soul Draught, +{0} Health
   unavailable: Nothing to heal
-  icon: {fileID: 21300000, guid: 22d8410ae28bf6349941bdc85acdf0f5, type: 3}
+  icon: {fileID: 21300000, guid: 9569c6e2fc744c5429094a9bfb3ef845, type: 3}
   iconTint: {r: 1, g: 1, b: 1, a: 1}
   formerNames: []
